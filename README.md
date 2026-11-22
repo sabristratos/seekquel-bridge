@@ -8,6 +8,7 @@ You run it next to your server. When you read or listen there, it tells Seekquel
 | --- | --- |
 | [Audiobookshelf](https://www.audiobookshelf.org) | Listening time, your place in audiobooks and ebooks, finished books |
 | [Storyteller](https://storyteller-platform.gitlab.io/storyteller/) | Your place, finished books. Storyteller keeps no reading time, so none is sent |
+| [BookOrbit](https://bookorbit.app) | Reading and listening time, your place in ebooks and audiobooks, finished books |
 
 More servers are on the way.
 
@@ -25,9 +26,9 @@ On Windows with Docker Desktop, in PowerShell:
 irm https://raw.githubusercontent.com/sabristratos/seekquel-bridge/main/install.ps1 | iex
 ```
 
-The command finds Audiobookshelf or Storyteller, starts the Bridge beside it and prints one address. Open it and:
+The command finds Audiobookshelf, Storyteller or BookOrbit, starts the Bridge beside it and prints one address. Open it and:
 
-1. Sign in with the account you read or listen with on your server.
+1. Sign in with the account you read or listen with on your server. For a BookOrbit account that signs in through SSO, paste a read-only BookOrbit API key in the password box instead.
 2. Tap **Approve in Seekquel** and confirm. If Seekquel is on your phone, scan the code on the page instead.
 
 That is all. There is no file to edit and no token to copy. It starts by itself after a restart, and running the same command again updates it.
@@ -87,6 +88,9 @@ On Unraid, add `unraid/seekquel-bridge.xml` as a template. If you manage contain
 | `ABS_TOKEN` | none | An Audiobookshelf API key, if you would rather not sign in on the page |
 | `ABS_LIBRARIES` | all | Comma-separated Audiobookshelf library ids to include |
 | `STORYTELLER_URL` | found automatically | Address of Storyteller, as this program reaches it |
+| `BOOKORBIT_URL` | found automatically | Address of BookOrbit, as this program reaches it |
+| `BOOKORBIT_TOKEN` | none | A read-only BookOrbit API key, if you would rather not sign in on the page |
+| `BOOKORBIT_LIBRARIES` | all | Comma-separated BookOrbit library ids to include |
 | `POLL_SECONDS` | 300 | How often it checks when your server has not said anything changed. 60 is the lowest |
 | `STATUS_PORT` | 4410 | Port of the page |
 | `DEVICE_NAME` | Seekquel Bridge | The name shown in Seekquel's list of connected apps |

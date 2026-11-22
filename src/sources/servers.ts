@@ -2,6 +2,9 @@ import type { Fetch } from '../http.js';
 import { AudiobookshelfSource } from './audiobookshelf.js';
 import { isAudiobookshelf, signIn as signInToAudiobookshelf, USUAL_ADDRESSES as AUDIOBOOKSHELF_ADDRESSES } from './audiobookshelfAccess.js';
 import { AudiobookshelfLive } from './audiobookshelfLive.js';
+import { BookOrbitSource } from './bookorbit.js';
+import { BOOKORBIT_ADDRESSES, isBookOrbit, signInToBookOrbit } from './bookorbitAccess.js';
+import { BookOrbitLive } from './bookorbitLive.js';
 import { StorytellerSource } from './storyteller.js';
 import { isStoryteller, signInToStoryteller, STORYTELLER_ADDRESSES } from './storytellerAccess.js';
 import type { ServerKind, ServerType } from './types.js';
@@ -31,7 +34,17 @@ const storyteller: ServerType = {
   live: () => null,
 };
 
-export const SERVER_TYPES: readonly ServerType[] = [audiobookshelf, storyteller];
+const bookorbit: ServerType = {
+  kind: 'bookorbit',
+  name: 'BookOrbit',
+  usualAddresses: BOOKORBIT_ADDRESSES,
+  detect: isBookOrbit,
+  signIn: signInToBookOrbit,
+  source: (access, deps) => new BookOrbitSource(access, deps.config.bookorbit.libraries, deps.fetcher, deps.remember),
+  live: (access, onChange) => new BookOrbitLive(access, onChange),
+};
+
+export const SERVER_TYPES: readonly ServerType[] = [audiobookshelf, storyteller, bookorbit];
 
 export function serverType(kind: ServerKind): ServerType {
   return SERVER_TYPES.find((type) => type.kind === kind) ?? audiobookshelf;

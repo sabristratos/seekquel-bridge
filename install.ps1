@@ -57,9 +57,10 @@ function Find-Server([string]$Pattern, [string]$InternalPort, [string]$EnvName, 
 
 Find-Server 'audiobookshelf' '80' 'ABS_URL' 'Audiobookshelf'
 Find-Server 'storyteller' '8001' 'STORYTELLER_URL' 'Storyteller'
+Find-Server 'bookorbit/bookorbit(:| |$)' '3000' 'BOOKORBIT_URL' 'BookOrbit'
 
 if ($found.Count -eq 0) {
-    Write-Output 'No Audiobookshelf or Storyteller container found on this machine. You can type its address on the next page.'
+    Write-Output 'No Audiobookshelf, Storyteller or BookOrbit container found on this machine. You can type its address on the next page.'
 }
 
 if ($Image -match '/') {

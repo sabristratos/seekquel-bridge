@@ -1,6 +1,6 @@
 import { HttpError, UnreachableError } from './http.js';
 import { KeyRefusedError } from './seekquel.js';
-import { SourceSignedOutError } from './sources/audiobookshelf.js';
+import { SourceSignedOutError } from './sources/types.js';
 
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVER_ERROR = 500;

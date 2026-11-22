@@ -44,7 +44,7 @@ export interface Source {
   cover(id: string): Promise<SourceImage | null>;
 }
 
-export type ServerKind = 'audiobookshelf' | 'storyteller';
+export type ServerKind = 'audiobookshelf' | 'storyteller' | 'bookorbit';
 
 export class SourceSignedOutError extends Error {}
 

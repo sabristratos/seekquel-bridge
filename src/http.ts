@@ -33,7 +33,16 @@ export interface JsonRequest {
   readonly timeoutMs?: number;
 }
 
+export interface JsonResponse {
+  readonly payload: unknown;
+  readonly headers: Headers;
+}
+
 export async function requestJson(fetcher: Fetch, request: JsonRequest): Promise<unknown> {
+  return (await requestJsonResponse(fetcher, request)).payload;
+}
+
+export async function requestJsonResponse(fetcher: Fetch, request: JsonRequest): Promise<JsonResponse> {
   const headers: Record<string, string> = { Accept: 'application/json', ...request.headers };
 
   if (request.token !== undefined) {
@@ -71,7 +80,7 @@ export async function requestJson(fetcher: Fetch, request: JsonRequest): Promise
     );
   }
 
-  return payload;
+  return { payload, headers: response.headers };
 }
 
 async function readJson(response: Response): Promise<unknown> {

@@ -30,7 +30,7 @@ find_server() {
   internal_port="$2"
   env_name="$3"
   label="$4"
-  id="$(docker ps --format '{{.ID}} {{.Image}} {{.Names}}' | grep -i "$pattern" | grep -vi "$NAME" | head -n 1 | cut -d ' ' -f 1 || true)"
+  id="$(docker ps --format '{{.ID}} {{.Image}} {{.Names}}' | grep -Ei "$pattern" | grep -vi "$NAME" | head -n 1 | cut -d ' ' -f 1 || true)"
 
   [ -n "$id" ] || return 0
 
@@ -60,9 +60,10 @@ find_server() {
 
 find_server audiobookshelf 80 ABS_URL Audiobookshelf
 find_server storyteller 8001 STORYTELLER_URL Storyteller
+find_server 'bookorbit/bookorbit(:| |$)' 3000 BOOKORBIT_URL BookOrbit
 
 if [ -z "$found" ]; then
-  say "No Audiobookshelf or Storyteller container found on this machine. You can type its address on the next page."
+  say "No Audiobookshelf, Storyteller or BookOrbit container found on this machine. You can type its address on the next page."
 fi
 
 seekquel_args=""

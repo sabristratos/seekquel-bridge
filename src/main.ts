@@ -30,6 +30,7 @@ class Bridge implements BridgeActions {
     this.foundServers = [
       { type: serverType('audiobookshelf'), url: config.audiobookshelf.url },
       { type: serverType('storyteller'), url: config.storyteller.url },
+      { type: serverType('bookorbit'), url: config.bookorbit.url },
     ].flatMap((server) => (server.url === null ? [] : [{ type: server.type, url: server.url }]));
   }
 
@@ -154,13 +155,23 @@ class Bridge implements BridgeActions {
   }
 
   private async adoptConfiguredListener(): Promise<void> {
-    const { url, token } = this.config.audiobookshelf;
-
-    if (this.state.listeners.length > 0 || url === null || token === null) {
+    if (this.state.listeners.length > 0) {
       return;
     }
 
-    this.state.listeners.push(newListener({ kind: 'audiobookshelf', url, token, refreshToken: null }, null));
+    const configured = [
+      { kind: 'audiobookshelf' as const, url: this.config.audiobookshelf.url, token: this.config.audiobookshelf.token },
+      { kind: 'bookorbit' as const, url: this.config.bookorbit.url, token: this.config.bookorbit.token },
+    ].filter((entry): entry is { kind: 'audiobookshelf' | 'bookorbit'; url: string; token: string } => entry.url !== null && entry.token !== null);
+
+    if (configured.length === 0) {
+      return;
+    }
+
+    for (const entry of configured) {
+      this.state.listeners.push(newListener({ kind: entry.kind, url: entry.url, token: entry.token, refreshToken: null }, null));
+    }
+
     await this.store.save(this.state);
   }
 

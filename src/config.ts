@@ -18,6 +18,12 @@ export interface StorytellerConfig {
   readonly url: string | null;
 }
 
+export interface BookOrbitConfig {
+  readonly url: string | null;
+  readonly token: string | null;
+  readonly libraries: readonly string[];
+}
+
 export interface Config {
   readonly seekquelApiUrl: string;
   readonly seekquelAppUrl: string;
@@ -27,6 +33,7 @@ export interface Config {
   readonly deviceName: string;
   readonly audiobookshelf: AudiobookshelfConfig;
   readonly storyteller: StorytellerConfig;
+  readonly bookorbit: BookOrbitConfig;
 }
 
 export class ConfigError extends Error {}
@@ -43,11 +50,16 @@ export function loadConfig(env: Env): Config {
     deviceName: text(env.DEVICE_NAME) ?? APP_NAME,
     audiobookshelf: readAudiobookshelf(env),
     storyteller: { url: readUrl(env, 'STORYTELLER_URL') },
+    bookorbit: readBookOrbit(env),
   };
 }
 
 function readAudiobookshelf(env: Env): AudiobookshelfConfig {
   return { url: readUrl(env, 'ABS_URL'), token: text(env.ABS_TOKEN), libraries: list(env.ABS_LIBRARIES) };
+}
+
+function readBookOrbit(env: Env): BookOrbitConfig {
+  return { url: readUrl(env, 'BOOKORBIT_URL'), token: text(env.BOOKORBIT_TOKEN), libraries: list(env.BOOKORBIT_LIBRARIES) };
 }
 
 function readUrl(env: Env, name: string): string | null {
