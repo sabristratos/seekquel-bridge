@@ -29,7 +29,7 @@ irm https://raw.githubusercontent.com/sabristratos/seekquel-bridge/main/install.
 The command finds Audiobookshelf, Storyteller or BookOrbit, starts the Bridge beside it and prints one address. Open it and:
 
 1. Sign in with the account you read or listen with on your server. For a BookOrbit account that signs in through SSO, paste a read-only BookOrbit API key in the password box instead.
-2. Tap **Approve in Seekquel** and confirm. If Seekquel is on your phone, scan the code on the page instead.
+2. Tap **Approve in Seekquel** and confirm. If Seekquel is on your phone, scan the code on the page instead. A code lasts 15 minutes. If three go unused, the Bridge stops asking for new ones until you open the page again.
 
 That is all. There is no file to edit and no token to copy. It starts by itself after a restart, and running the same command again updates it.
 

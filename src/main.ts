@@ -77,6 +77,10 @@ class Bridge implements BridgeActions {
 
     this.formProblem = null;
 
+    for (const runner of this.runners.values()) {
+      runner.resumePairing();
+    }
+
     return {
       now,
       foundServers: this.foundServers.map((server) => ({ name: server.type.name, url: server.url })),

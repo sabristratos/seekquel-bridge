@@ -1,6 +1,7 @@
 import type { Config } from './config.js';
 import {
   MAX_BACKOFF_SECONDS,
+  MAX_UNUSED_PAIRING_CODES,
   MIN_SECONDS_BETWEEN_NUDGED_SYNCS,
   MS_PER_SECOND,
   NUDGE_DELAY_SECONDS,
@@ -51,6 +52,7 @@ export class ListenerRunner {
   private pairingState: PairingInProgress | null = null;
   private nextSyncAt = 0;
   private nextPairingAt = 0;
+  private unusedCodes = 0;
   private failures = 0;
 
   constructor(
@@ -72,6 +74,10 @@ export class ListenerRunner {
     return this.pairingState;
   }
 
+  get pairingPaused(): boolean {
+    return this.unusedCodes >= MAX_UNUSED_PAIRING_CODES;
+  }
+
   async tick(): Promise<void> {
     if (this.listener.signedOut) {
       return;
@@ -90,8 +96,16 @@ export class ListenerRunner {
 
   checkNow(): void {
     this.failures = 0;
+    this.unusedCodes = 0;
     this.nextSyncAt = 0;
     this.nextPairingAt = 0;
+  }
+
+  resumePairing(): void {
+    if (this.pairingPaused) {
+      this.unusedCodes = 0;
+      this.nextPairingAt = 0;
+    }
   }
 
   stop(): void {
@@ -147,8 +161,12 @@ export class ListenerRunner {
   private async pair(): Promise<void> {
     const now = this.deps.now();
 
-    if (this.pairingState === null || now >= this.pairingState.expiresAt) {
-      if (now < this.nextPairingAt) {
+    if (this.pairingState !== null && now >= this.pairingState.expiresAt) {
+      this.giveUpCode();
+    }
+
+    if (this.pairingState === null) {
+      if (this.pairingPaused || now < this.nextPairingAt) {
         return;
       }
 
@@ -187,7 +205,7 @@ export class ListenerRunner {
     }
 
     if (answer.outcome === 'ended') {
-      this.pairingState = null;
+      this.giveUpCode();
 
       return;
     }
@@ -197,6 +215,15 @@ export class ListenerRunner {
     }
 
     this.pairingState.nextPollAt = now + this.pairingState.intervalSeconds * MS_PER_SECOND;
+  }
+
+  private giveUpCode(): void {
+    this.pairingState = null;
+    this.unusedCodes++;
+
+    if (this.pairingPaused) {
+      this.deps.log(`${this.label()}: no code was used, so it stopped asking Seekquel for new ones. Open this page to get a new code.`);
+    }
   }
 
   private async recover(error: unknown): Promise<void> {
