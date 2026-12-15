@@ -6,7 +6,7 @@ const NOW = Date.parse('2026-11-14T12:00:00');
 const MINUTE = 60_000;
 
 function model(listeners: readonly ListenerView[], extra: Partial<PageModel> = {}): PageModel {
-  return { now: NOW, foundServers: [], update: null, formProblem: null, waitingBooksLink: 'https://seekquel.test/waiting', listeners, ...extra };
+  return { now: NOW, checkEveryMinutes: 5, signInNotes: [{ name: 'Grimmory', note: 'Use an account that has a Grimmory password.' }], foundServers: [], update: null, formProblem: null, waitingBooksLink: 'https://seekquel.test/waiting', listeners, ...extra };
 }
 
 function listener(extra: Partial<ListenerView>): ListenerView {
@@ -19,6 +19,7 @@ function listener(extra: Partial<ListenerView>): ListenerView {
     pairing: null,
     lastSyncAt: NOW - 2 * MINUTE,
     problem: null,
+    expectation: 'Listening time, your place and finished books.',
     books: [],
     ...extra,
   };
@@ -100,4 +101,28 @@ test('a newer version is announced at the top with the command that updates it',
   assert.match(page, /install\.sh \| sh/);
   assert.match(page, /install\.ps1 \| iex/);
   assert.doesNotMatch(renderPage(model([listener({})])), /is available/);
+});
+
+test('the sign-in step shows the note of the server it is for, and all notes when none was found', () => {
+  const found = renderPage(model([], { foundServers: [{ name: 'Audiobookshelf', url: 'http://abs.test' }] }));
+  const grimmory = renderPage(model([], { foundServers: [{ name: 'Grimmory', url: 'http://gm.test' }] }));
+  const none = renderPage(model([]));
+
+  assert.doesNotMatch(found, /Grimmory: Use an account/);
+  assert.match(grimmory, /Grimmory: Use an account that has a Grimmory password\./);
+  assert.match(none, /Grimmory: Use an account/);
+  assert.match(none, /placeholder="http:\/\/your-server:port"/);
+});
+
+test('a connected server says what it sends and how soon, and an empty list says nothing earlier is sent', () => {
+  const page = renderPage(model([listener({ sourceName: 'Grimmory', expectation: 'Your place and finished books come from any app.' })]));
+
+  assert.match(page, /Your place and finished books come from any app\. Changes show up within 5 minutes\./);
+  assert.match(page, /Open a book in Grimmory and it shows up here within 5 minutes\. Books you read before connecting are not sent\./);
+});
+
+test('with no books the first thing said is what to do, and the explanation follows', () => {
+  const page = renderPage(model([listener({ sourceName: 'Grimmory', expectation: 'Your place and finished books come from any app.' })]));
+
+  assert.ok(page.indexOf('Open a book in Grimmory') < page.indexOf('Your place and finished books come from any app.'));
 });

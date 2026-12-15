@@ -9,6 +9,7 @@ const REFRESH_COOKIE = 'refresh_token';
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const PROBE_TIMEOUT_MS = 3000;
+const REFUSED_STATUSES: readonly number[] = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
 export const BOOKORBIT_ADDRESSES: readonly string[] = [
   'http://bookorbit-app:3000',
@@ -105,7 +106,7 @@ export async function renewBookOrbit(fetcher: Fetch, access: SourceAccess): Prom
       refreshToken: cookieValue(headers, REFRESH_COOKIE) ?? access.refreshToken,
     };
   } catch (error) {
-    if (error instanceof HttpError) {
+    if (error instanceof HttpError && REFUSED_STATUSES.includes(error.status)) {
       return null;
     }
 

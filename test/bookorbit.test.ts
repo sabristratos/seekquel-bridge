@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadConfig } from '../src/config.js';
-import { UnreachableError } from '../src/http.js';
+import { HttpError, UnreachableError } from '../src/http.js';
 import { SeekquelClient } from '../src/seekquel.js';
-import { BookOrbitSource, isoWeeksBetween, splitAcrossDays, utcIsoWeek } from '../src/sources/bookorbit.js';
+import { BookOrbitSource, isoWeeksBetween, utcIsoWeek } from '../src/sources/bookorbit.js';
+import { splitAcrossDays } from '../src/sources/values.js';
 import { isBookOrbit, renewBookOrbit, signInToBookOrbit } from '../src/sources/bookorbitAccess.js';
 import { detectServer } from '../src/sources/servers.js';
 import { SignInRefusedError, SourceSignedOutError } from '../src/sources/types.js';
@@ -295,6 +296,8 @@ test('an expired BookOrbit access token renews once across parallel calls with t
 
   await assert.rejects(signedOut.progressSince(PAIRED_AT), SourceSignedOutError);
   assert.equal(await renewBookOrbit(async () => answer(401, {}), access), null);
+  await assert.rejects(renewBookOrbit(async () => answer(429, {}), access), HttpError);
+  await assert.rejects(renewBookOrbit(async () => answer(503, {}), access), HttpError);
 });
 
 test('BookOrbit ebook and audiobook reading sends place, duration, identifiers, day totals and finishes', async () => {

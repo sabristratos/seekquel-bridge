@@ -44,7 +44,7 @@ export interface Source {
   cover(id: string): Promise<SourceImage | null>;
 }
 
-export type ServerKind = 'audiobookshelf' | 'storyteller' | 'bookorbit';
+export type ServerKind = 'audiobookshelf' | 'storyteller' | 'bookorbit' | 'grimmory';
 
 export class SourceSignedOutError extends Error {}
 
@@ -70,6 +70,8 @@ export interface ServerType {
   readonly kind: ServerKind;
   readonly name: string;
   readonly usualAddresses: readonly string[];
+  readonly signInNote: string | null;
+  readonly expectation: string;
   detect(fetcher: Fetch, url: string): Promise<boolean>;
   signIn(fetcher: Fetch, url: string, username: string, password: string): Promise<SignedIn>;
   source(access: SourceAccess, deps: SourceDeps): Source;

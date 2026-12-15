@@ -8,7 +8,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/sabristratos/seekquel-bridge/issues</Support>
   <Project>https://github.com/sabristratos/seekquel-bridge</Project>
-  <Overview>Logs what you read and listen to on Audiobookshelf, Storyteller and BookOrbit into Seekquel: reading and listening time, your place and finished books. Start it, open the WebUI, sign in to your server and approve it in Seekquel. Nothing else to set.</Overview>
+  <Overview>Logs what you read and listen to on Audiobookshelf, Storyteller, BookOrbit and Grimmory into Seekquel: reading and listening time, your place and finished books. Start it, open the WebUI, sign in to your server and approve it in Seekquel. Nothing else to set.</Overview>
   <Category>MediaApp:Books Tools:</Category>
   <WebUI>http://[IP]:[PORT:4410]/</WebUI>
   <ExtraParams>--add-host host.docker.internal:host-gateway</ExtraParams>
@@ -17,4 +17,5 @@
   <Config Name="Audiobookshelf address" Target="ABS_URL" Default="" Mode="" Description="Optional. Leave empty and type it on the page if it is not found by itself." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="Storyteller address" Target="STORYTELLER_URL" Default="" Mode="" Description="Optional. Leave empty and type it on the page if it is not found by itself." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="BookOrbit address" Target="BOOKORBIT_URL" Default="" Mode="" Description="Optional. Leave empty and type it on the page if it is not found by itself." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Grimmory address" Target="GRIMMORY_URL" Default="" Mode="" Description="Optional. Leave empty and type it on the page if it is not found by itself." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

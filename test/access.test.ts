@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AudiobookshelfSource, SourceSignedOutError } from '../src/sources/audiobookshelf.js';
-import { findServer, signIn, SignInRefusedError } from '../src/sources/audiobookshelfAccess.js';
+import { HttpError } from '../src/http.js';
+import { findServer, renew, signIn, SignInRefusedError } from '../src/sources/audiobookshelfAccess.js';
 import type { SourceAccess } from '../src/state.js';
 
 const URL_HOME = 'http://abs.test';
@@ -66,4 +67,13 @@ test('a sign-in that cannot be renewed asks the reader to sign in again', async 
   const source = new AudiobookshelfSource({ kind: 'audiobookshelf', url: URL_HOME, token: 'old', refreshToken: null }, [], fetcher, async () => undefined);
 
   await assert.rejects(source.progressSince(0), SourceSignedOutError);
+});
+
+test('an Audiobookshelf renewal the server could not answer is an error, never a signed-out reader', async () => {
+  const access: SourceAccess = { kind: 'audiobookshelf', url: URL_HOME, token: 'old', refreshToken: 'refresh' };
+
+  await assert.rejects(renew(async () => answer(429, {}), access), HttpError);
+  await assert.rejects(renew(async () => answer(503, {}), access), HttpError);
+  assert.equal(await renew(async () => answer(401, {}), access), null);
+  assert.equal(await renew(async () => answer(403, {}), access), null);
 });

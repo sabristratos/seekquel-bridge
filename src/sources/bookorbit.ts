@@ -1,16 +1,15 @@
 import { DAYS_KEPT, MS_PER_DAY } from '../constants.js';
-import { asArray, asNumber, asString, field, HttpError, requestJson, type Fetch } from '../http.js';
+import { asArray, asNumber, asString, field, type Fetch } from '../http.js';
 import type { SourceAccess } from '../state.js';
-import { localDate } from '../sync.js';
+import { AuthorisedClient } from './authorisedClient.js';
 import { renewBookOrbit } from './bookorbitAccess.js';
-import { SourceSignedOutError, type Source, type SourceBook, type SourceFormat, type SourceImage, type SourceProgress, type SourceSitting } from './types.js';
+import { clamp, idString, parseIsoMs, splitAcrossDays } from './values.js';
+import type { Source, SourceBook, SourceFormat, SourceImage, SourceProgress, SourceSitting } from './types.js';
 
 const SERVICE = 'BookOrbit';
 const QUERY_PAGE_SIZE = 200;
 const MAX_QUERY_PAGES = 50;
 const PERCENT = 100;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_NOT_FOUND = 404;
 const DEFAULT_IMAGE_TYPE = 'image/jpeg';
 const FINISHED_STATUS = 'read';
 const ACTIVE_STATUSES: readonly string[] = ['reading', 'rereading', FINISHED_STATUS];
@@ -37,15 +36,17 @@ export class BookOrbitSource implements Source {
   readonly key = 'bo';
   readonly name = SERVICE;
 
-  private renewing: Promise<boolean> | null = null;
+  private readonly client: AuthorisedClient;
 
   constructor(
-    private readonly access: SourceAccess,
+    access: SourceAccess,
     private readonly libraries: readonly string[],
-    private readonly fetcher: Fetch,
-    private readonly remember: (access: SourceAccess) => Promise<void>,
+    fetcher: Fetch,
+    remember: (access: SourceAccess) => Promise<void>,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.client = new AuthorisedClient(SERVICE, access, fetcher, remember, renewBookOrbit);
+  }
 
   async progressSince(since: number): Promise<readonly SourceProgress[]> {
     const [items, recentSittings] = await Promise.all([this.queryActiveBooks(), this.fetchRawSittings(since)]);
@@ -92,7 +93,7 @@ export class BookOrbitSource implements Source {
   }
 
   async book(id: string): Promise<SourceBook | null> {
-    const payload = await this.getOrNull(`/api/v1/books/${encodeURIComponent(id)}`);
+    const payload = await this.client.getOrNull(`/api/v1/books/${encodeURIComponent(id)}`);
 
     if (payload === null || !this.allowsLibrary(idString(field(payload, 'libraryId')))) {
       return null;
@@ -121,17 +122,12 @@ export class BookOrbitSource implements Source {
     let response: Response;
 
     try {
-      const token = this.access.token;
-      response = await this.fetchCover(id);
-
-      if (response.status === HTTP_UNAUTHORIZED && (await this.tryRenew(token))) {
-        response = await this.fetchCover(id);
-      }
+      response = await this.client.raw(`/api/v1/books/${encodeURIComponent(id)}/thumbnail`);
     } catch {
       return null;
     }
 
-    if (response.status === HTTP_NOT_FOUND || !response.ok) {
+    if (!response.ok) {
       return null;
     }
 
@@ -145,7 +141,7 @@ export class BookOrbitSource implements Source {
     const all: unknown[] = [];
 
     for (let page = 0; page < MAX_QUERY_PAGES; page++) {
-      const payload = await this.request('POST', '/api/v1/books/query', {
+      const payload = await this.client.request('POST', '/api/v1/books/query', {
         filter: {
           type: 'group',
           join: 'AND',
@@ -181,7 +177,7 @@ export class BookOrbitSource implements Source {
     let positionSeconds: number | null = null;
 
     if (hasAudioFile(item)) {
-      const audio = await this.getOrNull(`/api/v1/books/${encodeURIComponent(bookId)}/audio-progress`);
+      const audio = await this.client.getOrNull(`/api/v1/books/${encodeURIComponent(bookId)}/audio-progress`);
       const audioPos = asNumber(field(audio, 'positionSeconds'));
       const audioPct = asNumber(field(audio, 'percentage'));
       const audioUpdatedAt = parseIsoMs(field(audio, 'updatedAt'));
@@ -205,7 +201,7 @@ export class BookOrbitSource implements Source {
   }
 
   private async progressForSittingOnlyBook(bookId: string, sittingAt: number): Promise<SourceProgress | null> {
-    const payload = await this.getOrNull(`/api/v1/books/${encodeURIComponent(bookId)}`);
+    const payload = await this.client.getOrNull(`/api/v1/books/${encodeURIComponent(bookId)}`);
 
     if (payload === null || !this.allowsLibrary(idString(field(payload, 'libraryId')))) {
       return null;
@@ -229,7 +225,7 @@ export class BookOrbitSource implements Source {
     const libraryQuery = this.libraries.length > 0 ? `&libraryIds=${encodeURIComponent(this.libraries.join(','))}` : '';
 
     for (const { year, week } of weeks) {
-      const payload = await this.request('GET', `/api/v1/user-statistics/session-timeline?year=${year}&week=${week}${libraryQuery}`);
+      const payload = await this.client.request('GET', `/api/v1/user-statistics/session-timeline?year=${year}&week=${week}${libraryQuery}`);
 
       for (const entry of asArray(field(payload, 'items'))) {
         const parsed = parseSitting(entry);
@@ -260,8 +256,8 @@ export class BookOrbitSource implements Source {
     }
 
     const [audio, textList] = await Promise.all([
-      this.getOrNull(`/api/v1/books/${encodeURIComponent(id)}/audio-progress`),
-      this.getOrNull(`/api/v1/books/${encodeURIComponent(id)}/progress`),
+      this.client.getOrNull(`/api/v1/books/${encodeURIComponent(id)}/audio-progress`),
+      this.client.getOrNull(`/api/v1/books/${encodeURIComponent(id)}/progress`),
     ]);
     const audioAt = parseIsoMs(field(audio, 'updatedAt'));
     const textAt = newestTextProgressTime(textList);
@@ -277,91 +273,6 @@ export class BookOrbitSource implements Source {
     return this.libraries.length === 0 || (libraryId !== null && this.libraries.includes(libraryId));
   }
 
-  private fetchCover(id: string): Promise<Response> {
-    return this.fetcher(`${this.access.url}/api/v1/books/${encodeURIComponent(id)}/thumbnail`, {
-      headers: { Authorization: `Bearer ${this.access.token}` },
-    });
-  }
-
-  private async getOrNull(path: string): Promise<unknown> {
-    try {
-      return await this.request('GET', path);
-    } catch (error) {
-      if (error instanceof HttpError && error.status === HTTP_NOT_FOUND) {
-        return null;
-      }
-
-      throw error;
-    }
-  }
-
-  private async request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-    const token = this.access.token;
-
-    try {
-      return await this.ask(method, path, body);
-    } catch (error) {
-      if (!(error instanceof HttpError) || error.status !== HTTP_UNAUTHORIZED) {
-        throw error;
-      }
-    }
-
-    if (!(await this.tryRenew(token))) {
-      throw new SourceSignedOutError('BookOrbit no longer accepts this sign-in. Sign in again on the status page.');
-    }
-
-    try {
-      return await this.ask(method, path, body);
-    } catch (error) {
-      if (error instanceof HttpError && error.status === HTTP_UNAUTHORIZED) {
-        throw new SourceSignedOutError('BookOrbit no longer accepts this sign-in. Sign in again on the status page.');
-      }
-
-      throw error;
-    }
-  }
-
-  private tryRenew(failedToken: string): Promise<boolean> {
-    if (this.access.token !== failedToken) {
-      return Promise.resolve(true);
-    }
-
-    if (this.renewing !== null) {
-      return this.renewing;
-    }
-
-    const pending = this.renewNow().finally(() => {
-      this.renewing = null;
-    });
-
-    this.renewing = pending;
-
-    return pending;
-  }
-
-  private async renewNow(): Promise<boolean> {
-    const renewed = await renewBookOrbit(this.fetcher, this.access);
-
-    if (renewed === null) {
-      return false;
-    }
-
-    this.access.token = renewed.token;
-    this.access.refreshToken = renewed.refreshToken;
-    await this.remember(this.access);
-
-    return true;
-  }
-
-  private ask(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
-    return requestJson(this.fetcher, {
-      service: SERVICE,
-      method,
-      url: `${this.access.url}${path}`,
-      token: this.access.token,
-      ...(body === undefined ? {} : { body }),
-    });
-  }
 }
 
 export function isoWeeksBetween(fromMs: number, toMs: number): readonly IsoWeek[] {
@@ -405,81 +316,6 @@ export function utcIsoWeek(timestamp: number): IsoWeek {
   const week = 1 + Math.round((utc.getTime() - yearStart.getTime()) / (DAYS_PER_WEEK * MS_PER_DAY));
 
   return { year: utc.getUTCFullYear(), week };
-}
-
-export function splitAcrossDays(
-  bookId: string,
-  sessionId: string,
-  startedAt: number | null,
-  endedAt: number,
-  durationSeconds: number,
-): readonly SourceSitting[] {
-  const totalSeconds = Math.round(durationSeconds);
-
-  if (totalSeconds <= 0) {
-    return [];
-  }
-
-  const startMs = startedAt !== null && startedAt < endedAt ? startedAt : endedAt;
-  const startDay = localDate(startMs);
-  const endDay = localDate(endedAt);
-
-  if (startDay === endDay) {
-    return [{ bookId, sittingId: sessionId, date: endDay, seconds: totalSeconds, updatedAt: endedAt }];
-  }
-
-  const slices: { date: string; spanMs: number }[] = [];
-  let cursor = startMs;
-
-  while (cursor < endedAt) {
-    const current = new Date(cursor);
-    const nextMidnight = new Date(current.getFullYear(), current.getMonth(), current.getDate() + 1).getTime();
-    const sliceEnd = Math.min(endedAt, nextMidnight);
-    const spanMs = Math.max(0, sliceEnd - cursor);
-
-    if (spanMs > 0) {
-      slices.push({ date: localDate(cursor), spanMs });
-    }
-
-    if (sliceEnd <= cursor) {
-      break;
-    }
-
-    cursor = sliceEnd;
-  }
-
-  const totalSpan = slices.reduce((sum, slice) => sum + slice.spanMs, 0);
-
-  if (totalSpan <= 0 || slices.length === 0) {
-    return [{ bookId, sittingId: sessionId, date: endDay, seconds: totalSeconds, updatedAt: endedAt }];
-  }
-
-  const allocated = slices.map((slice) => ({
-    date: slice.date,
-    spanMs: slice.spanMs,
-    seconds: Math.floor((totalSeconds * slice.spanMs) / totalSpan),
-  }));
-  let remainder = totalSeconds - allocated.reduce((sum, entry) => sum + entry.seconds, 0);
-  const largestFirst = [...allocated].sort((a, b) => b.spanMs - a.spanMs);
-
-  for (const entry of largestFirst) {
-    if (remainder <= 0) {
-      break;
-    }
-
-    entry.seconds++;
-    remainder--;
-  }
-
-  return allocated
-    .filter((entry) => entry.seconds > 0)
-    .map((entry) => ({
-      bookId,
-      sittingId: `${sessionId}:${entry.date}`,
-      date: entry.date,
-      seconds: entry.seconds,
-      updatedAt: endedAt,
-    }));
 }
 
 function parseSitting(entry: unknown): RawSitting | null {
@@ -576,28 +412,6 @@ function prefixed(prefix: string, value: string | null): string | null {
   return value === null ? null : `${prefix}:${value}`;
 }
 
-function idString(value: unknown): string | null {
-  const num = asNumber(value);
-
-  if (num !== null) {
-    return String(num);
-  }
-
-  return asString(value);
-}
-
-function parseIsoMs(value: unknown): number | null {
-  const text = asString(value);
-
-  if (text === null) {
-    return null;
-  }
-
-  const parsed = Date.parse(text);
-
-  return Number.isNaN(parsed) ? null : parsed;
-}
-
 function maxTime(first: number | null, second: number | null): number | null {
   if (first === null) {
     return second;
@@ -610,6 +424,3 @@ function maxTime(first: number | null, second: number | null): number | null {
   return Math.max(first, second);
 }
 
-function clamp(fraction: number): number {
-  return Math.min(1, Math.max(0, fraction));
-}

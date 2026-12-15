@@ -1,5 +1,5 @@
 export const APP_NAME = 'Seekquel Bridge';
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 export const DEVICE_IDENTIFIER = 'seekquel-bridge';
 export const READING_CLIENT = 'seekquel-bridge';
 
@@ -25,6 +25,7 @@ export const MAX_BACKOFF_SECONDS = 3600;
 export const PAIRING_SLOW_DOWN_SECONDS = 5;
 export const MAX_UNUSED_PAIRING_CODES = 3;
 
+export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_DAY = 86_400;
 export const MS_PER_SECOND = 1000;
 export const MS_PER_DAY = SECONDS_PER_DAY * MS_PER_SECOND;

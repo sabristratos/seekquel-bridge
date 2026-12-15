@@ -5,6 +5,8 @@ import { SignInRefusedError, type SignedIn } from './types.js';
 const SERVICE = 'Audiobookshelf';
 const APP_ID = 'audiobookshelf';
 const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const REFUSED_STATUSES: readonly number[] = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 const PROBE_TIMEOUT_MS = 3000;
 const RETURN_TOKENS_HEADER = { 'x-return-tokens': 'true' };
 
@@ -87,7 +89,7 @@ export async function renew(fetcher: Fetch, access: SourceAccess): Promise<Sourc
 
     return accessFrom(access.url, answer);
   } catch (error) {
-    if (error instanceof HttpError) {
+    if (error instanceof HttpError && REFUSED_STATUSES.includes(error.status)) {
       return null;
     }
 

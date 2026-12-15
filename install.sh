@@ -61,9 +61,10 @@ find_server() {
 find_server audiobookshelf 80 ABS_URL Audiobookshelf
 find_server storyteller 8001 STORYTELLER_URL Storyteller
 find_server 'bookorbit/bookorbit(:| |$)' 3000 BOOKORBIT_URL BookOrbit
+find_server 'grimmory(-tools)?/grimmory(:| |$)' 6060 GRIMMORY_URL Grimmory
 
 if [ -z "$found" ]; then
-  say "No Audiobookshelf, Storyteller or BookOrbit container found on this machine. You can type its address on the next page."
+  say "No Audiobookshelf, Storyteller, BookOrbit or Grimmory container found on this machine. You can type its address on the next page."
 fi
 
 seekquel_args=""

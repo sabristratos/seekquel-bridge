@@ -24,6 +24,11 @@ export interface BookOrbitConfig {
   readonly libraries: readonly string[];
 }
 
+export interface GrimmoryConfig {
+  readonly url: string | null;
+  readonly libraries: readonly string[];
+}
+
 export interface Config {
   readonly seekquelApiUrl: string;
   readonly seekquelAppUrl: string;
@@ -34,6 +39,7 @@ export interface Config {
   readonly audiobookshelf: AudiobookshelfConfig;
   readonly storyteller: StorytellerConfig;
   readonly bookorbit: BookOrbitConfig;
+  readonly grimmory: GrimmoryConfig;
 }
 
 export class ConfigError extends Error {}
@@ -51,6 +57,7 @@ export function loadConfig(env: Env): Config {
     audiobookshelf: readAudiobookshelf(env),
     storyteller: { url: readUrl(env, 'STORYTELLER_URL') },
     bookorbit: readBookOrbit(env),
+    grimmory: { url: readUrl(env, 'GRIMMORY_URL'), libraries: list(env.GRIMMORY_LIBRARIES) },
   };
 }
 

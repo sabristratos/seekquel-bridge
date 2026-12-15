@@ -1,11 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ConfigError, loadConfig, type Config } from './config.js';
-import { APP_NAME, APP_VERSION, MS_PER_SECOND, TICK_SECONDS, WAITING_BOOKS_PATH } from './constants.js';
+import { APP_NAME, APP_VERSION, MS_PER_SECOND, SECONDS_PER_MINUTE, TICK_SECONDS, WAITING_BOOKS_PATH } from './constants.js';
 import type { BookView, ListenerView, PageModel } from './page.js';
 import { ListenerRunner } from './runner.js';
 import { SeekquelClient } from './seekquel.js';
 import { startServer, type BridgeActions, type SignInAnswer } from './server.js';
-import { detectServer, findServers, serverType, type FoundServer } from './sources/servers.js';
+import { detectServer, findServers, SERVER_TYPES, serverType, type FoundServer } from './sources/servers.js';
 import { SignInRefusedError, type SourceImage } from './sources/types.js';
 import { newListener, StateStore, type BookState, type Listener, type State } from './state.js';
 import { isWaiting, localDate, secondsOn } from './sync.js';
@@ -31,6 +31,7 @@ class Bridge implements BridgeActions {
       { type: serverType('audiobookshelf'), url: config.audiobookshelf.url },
       { type: serverType('storyteller'), url: config.storyteller.url },
       { type: serverType('bookorbit'), url: config.bookorbit.url },
+      { type: serverType('grimmory'), url: config.grimmory.url },
     ].flatMap((server) => (server.url === null ? [] : [{ type: server.type, url: server.url }]));
   }
 
@@ -83,6 +84,8 @@ class Bridge implements BridgeActions {
 
     return {
       now,
+      checkEveryMinutes: Math.ceil(this.config.pollSeconds / SECONDS_PER_MINUTE),
+      signInNotes: SERVER_TYPES.flatMap((type) => (type.signInNote === null ? [] : [{ name: type.name, note: type.signInNote }])),
       foundServers: this.foundServers.map((server) => ({ name: server.type.name, url: server.url })),
       update: newestUpdate([...this.runners.values()].map((runner) => runner.latestVersion)),
       formProblem,
@@ -203,6 +206,7 @@ class Bridge implements BridgeActions {
       pairing: runner.pairing,
       lastSyncAt: runner.lastSyncAt,
       problem: runner.problem,
+      expectation: serverType(listener.source.kind).expectation,
       books: Object.entries(listener.books)
         .filter(([, entry]) => entry.book !== null)
         .sort(([, a], [, b]) => (b.lastSentAt ?? 0) - (a.lastSentAt ?? 0))

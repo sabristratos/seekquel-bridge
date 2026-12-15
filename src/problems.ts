@@ -11,7 +11,7 @@ export function explain(error: unknown): string {
   }
 
   if (error instanceof SourceSignedOutError) {
-    return 'Your server signed this account out. Sign in again below.';
+    return "Your server signed this account out. Sign in again below. Your books and today's time are kept.";
   }
 
   if (error instanceof UnreachableError) {

@@ -1,10 +1,9 @@
 import qrcode from 'qrcode-generator';
-import { APP_NAME, APP_VERSION, INSTALL_SCRIPT_URL, MS_PER_SECOND } from './constants.js';
+import { APP_NAME, APP_VERSION, INSTALL_SCRIPT_URL, MS_PER_SECOND, SECONDS_PER_MINUTE } from './constants.js';
 
 const PAIRING_REFRESH_SECONDS = 5;
 const CONNECTED_REFRESH_SECONDS = 30;
 const QR_QUIET_MODULES = 4;
-const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 const JUST_NOW_SECONDS = 45;
@@ -30,6 +29,7 @@ export interface ListenerView {
   readonly pairing: { readonly userCode: string; readonly link: string } | null;
   readonly lastSyncAt: number | null;
   readonly problem: string | null;
+  readonly expectation: string;
   readonly books: readonly BookView[];
 }
 
@@ -38,8 +38,15 @@ export interface ServerView {
   readonly url: string;
 }
 
+export interface SignInNote {
+  readonly name: string;
+  readonly note: string;
+}
+
 export interface PageModel {
   readonly now: number;
+  readonly checkEveryMinutes: number;
+  readonly signInNotes: readonly SignInNote[];
   readonly foundServers: readonly ServerView[];
   readonly update: string | null;
   readonly formProblem: { readonly address: string; readonly message: string } | null;
@@ -169,9 +176,11 @@ ${signInForm(model, model.foundServers, 'Sign in')}
 }
 
 function signInForm(model: PageModel, servers: readonly ServerView[], action: string): string {
+  const names = servers.map((server) => server.name);
+  const notes = model.signInNotes.filter((entry) => servers.length === 0 || names.includes(entry.name));
   const problem = model.formProblem === null ? '' : `<p class="problem" role="alert">${escape(model.formProblem.message)}</p>`;
   const typed = (name: string, required: boolean): string => `<label for="${name}">Server address</label>
-<input id="${name}" name="${name}" type="text" inputmode="url"${required ? ' required' : ''} placeholder="http://192.168.1.10:13378" value="${escape(model.formProblem?.address ?? '')}">`;
+<input id="${name}" name="${name}" type="text" inputmode="url"${required ? ' required' : ''} placeholder="http://your-server:port" value="${escape(model.formProblem?.address ?? '')}">`;
   const choice =
     servers.length === 0 || model.formProblem !== null
       ? typed('address', true)
@@ -185,7 +194,12 @@ ${choice}
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required>
 <p class="actions"><button class="button" type="submit">${action}</button></p>
-</form>`;
+</form>
+${signInNotes(notes)}`;
+}
+
+function signInNotes(notes: readonly SignInNote[]): string {
+  return notes.map((entry) => `<p class="soft small">${escape(entry.name)}: ${escape(entry.note)}</p>`).join('\n');
 }
 
 function serverChoice(servers: readonly ServerView[]): string {
@@ -250,17 +264,18 @@ ${qr(listener.pairing.link)}
 
 function connected(model: PageModel, listener: ListenerView): string {
   const checked = listener.lastSyncAt === null ? 'First check running' : `Checked ${ago(model.now, listener.lastSyncAt)}`;
+  const expectation = `<p class="soft small">${escape(listener.expectation)} Changes show up within ${model.checkEveryMinutes} minutes.</p>`;
+  const books =
+    listener.books.length === 0
+      ? `<p>Open a book in ${escape(listener.sourceName)} and it shows up here within ${model.checkEveryMinutes} minutes. Books you read before connecting are not sent.</p>\n${expectation}`
+      : `${expectation}\n<ul class="books">${listener.books.map((book) => bookRow(model, listener, book)).join('')}</ul>`;
 
   return `<div class="card">
 <div class="listener-head">
 <p class="soft">Logging to Seekquel. ${checked}.</p>
 <form class="inline" method="post" action="/listeners/${listener.id}/check"><button class="button quiet plain" type="submit">Check now</button></form>
 </div>
-${
-  listener.books.length === 0
-    ? `<p>Read or listen to a book on ${escape(listener.sourceName)} and it shows up here.</p>`
-    : `<ul class="books">${listener.books.map((book) => bookRow(model, listener, book)).join('')}</ul>`
-}
+${books}
 </div>`;
 }
 
