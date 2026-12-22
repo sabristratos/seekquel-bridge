@@ -4,7 +4,7 @@ import type { SourceAccess } from '../state.js';
 import { AuthorisedClient } from './authorisedClient.js';
 import { renewGrimmory } from './grimmoryAccess.js';
 import type { Source, SourceBook, SourceFormat, SourceImage, SourceProgress, SourceSitting } from './types.js';
-import { clamp, idString, parseIsoMs, splitAcrossDays } from './values.js';
+import { clamp, idString, parseIsoMs, splitAcrossDays, wholeSeconds } from './values.js';
 
 const SERVICE = 'Grimmory';
 const PERCENT = 100;
@@ -253,9 +253,7 @@ function fileType(item: unknown): string | null {
 }
 
 function audioDuration(metadata: unknown): number | null {
-  const seconds = Math.round(asNumber(field(field(metadata, 'audiobookMetadata'), 'durationSeconds')) ?? 0);
-
-  return seconds > 0 ? seconds : null;
+  return wholeSeconds(asNumber(field(field(metadata, 'audiobookMetadata'), 'durationSeconds')));
 }
 
 function authorNames(metadata: unknown): string | null {

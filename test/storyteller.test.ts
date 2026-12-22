@@ -219,6 +219,7 @@ test('the same Storyteller place seen twice is sent once', async () => {
 test('Storyteller formats, identifiers and odd places are read sensibly', async () => {
   const books = [
     { ...book(0.2), uuid: 'audio-only', ebook: null, readaloud: null, audiobook: { duration: 36000 } },
+    { ...book(0.2), uuid: 'audio-fraction', ebook: null, readaloud: null, audiobook: { duration: 36000.48 } },
     { ...book(0.2), uuid: 'readaloud', ebook: null, readaloud: { status: 'ALIGNED' }, audiobook: { duration: 36000 } },
     {
       ...book(0.2),
@@ -238,6 +239,7 @@ test('Storyteller formats, identifiers and odd places are read sensibly', async 
   const places = Object.fromEntries((await source.progressSince(0)).map((progress) => [progress.bookId, [progress.fraction, progress.finished]]));
 
   assert.deepEqual(await source.book('audio-only').then((found) => [found?.format, found?.durationSeconds]), ['audiobook', 36000]);
+  assert.equal((await source.book('audio-fraction'))?.durationSeconds, 36000);
   assert.deepEqual(await source.book('readaloud').then((found) => [found?.format, found?.durationSeconds]), ['epub', null]);
   assert.equal((await source.book('ids'))?.identifiers, 'isbn:9780141439471\nasin:B00TEST000');
   assert.deepEqual(places.over, [1, true]);

@@ -3,6 +3,7 @@ import { asArray, asNumber, asString, field, HttpError, requestJson, type Fetch 
 import type { SourceAccess } from '../state.js';
 import { renew } from './audiobookshelfAccess.js';
 import { SourceSignedOutError, type Source, type SourceBook, type SourceImage, type SourceProgress, type SourceSitting } from './types.js';
+import { wholeSeconds } from './values.js';
 
 const SERVICE = 'Audiobookshelf';
 const SITTINGS_PER_PAGE = 100;
@@ -186,9 +187,8 @@ export class AudiobookshelfSource implements Source {
 function duration(media: unknown): number | null {
   const whole = asNumber(field(media, 'duration'));
   const files = asArray(field(media, 'audioFiles')).reduce<number>((sum, file) => sum + (asNumber(field(file, 'duration')) ?? 0), 0);
-  const seconds = Math.round(whole ?? files);
 
-  return seconds > 0 ? seconds : null;
+  return wholeSeconds(whole ?? files);
 }
 
 function authorNames(metadata: unknown): string | null {

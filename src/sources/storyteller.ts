@@ -1,6 +1,7 @@
 import { asArray, asNumber, asString, field, HttpError, requestJson, type Fetch } from '../http.js';
 import type { SourceAccess } from '../state.js';
 import { SourceSignedOutError, type Source, type SourceBook, type SourceImage, type SourceProgress, type SourceSitting } from './types.js';
+import { wholeSeconds } from './values.js';
 
 const SERVICE = 'Storyteller';
 const HTTP_UNAUTHORIZED = 401;
@@ -135,7 +136,7 @@ function describe(id: string, book: unknown): SourceBook | null {
     authors: authorsOf(book),
     format: readable || audiobook == null ? 'epub' : 'audiobook',
     identifiers: identifiersOf(book),
-    durationSeconds: readable ? null : asNumber(field(audiobook, 'duration')),
+    durationSeconds: readable ? null : wholeSeconds(asNumber(field(audiobook, 'duration'))),
     hasCover: true,
   };
 }

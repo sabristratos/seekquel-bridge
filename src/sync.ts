@@ -1,21 +1,26 @@
 import { createHash } from 'node:crypto';
 import { DAYS_KEPT, MAX_DOCUMENT_LENGTH, MIN_FRACTION_DELTA, MS_PER_DAY, READING_AFTER_FRACTION, READING_AFTER_SECONDS } from './constants.js';
+import { HttpError } from './http.js';
 import type { SeekquelClient } from './seekquel.js';
 import type { Source } from './sources/types.js';
 import { newBook, type BookState, type Listener, type SourceCursor } from './state.js';
 
 const HASHED_ID_LENGTH = 48;
+const HTTP_UNPROCESSABLE = 422;
 
 export interface SyncReport {
   readonly placesSent: number;
   readonly readingSent: number;
   readonly daysSent: number;
   readonly finishesSent: number;
+  readonly refused: number;
 }
 
 export class NotPairedError extends Error {}
 
 export class Syncer {
+  private refused = 0;
+
   constructor(
     private readonly source: Source,
     private readonly seekquel: SeekquelClient,
@@ -30,6 +35,8 @@ export class Syncer {
       throw new NotPairedError('This listener is not connected to Seekquel yet.');
     }
 
+    this.refused = 0;
+
     const cursor = (listener.cursors[this.source.key] ??= { progress: pairedAt, sittings: pairedAt });
     const placesSent = await this.sendPlaces(listener, key, cursor);
 
@@ -42,7 +49,7 @@ export class Syncer {
 
     this.forgetOldDays(listener);
 
-    return { placesSent, readingSent, daysSent, finishesSent };
+    return { placesSent, readingSent, daysSent, finishesSent, refused: this.refused };
   }
 
   private async sendPlaces(listener: Listener, key: string, cursor: SourceCursor): Promise<number> {
@@ -55,10 +62,18 @@ export class Syncer {
 
       if (entry.book !== null) {
         if (entry.lastFraction === null || Math.abs(entry.lastFraction - change.fraction) >= MIN_FRACTION_DELTA) {
-          await this.seekquel.pushPlace(key, document, entry.book, change.fraction, change.positionSeconds);
-          entry.lastFraction = change.fraction;
-          entry.lastSentAt = this.now();
-          sent++;
+          const { book } = entry;
+          const taken = await this.unlessRefused(async () => {
+            await this.seekquel.pushPlace(key, document, book, change.fraction, change.positionSeconds);
+
+            return true;
+          });
+
+          if (taken !== null) {
+            entry.lastFraction = change.fraction;
+            entry.lastSentAt = this.now();
+            sent++;
+          }
         }
 
         entry.finishedInSource = change.finished;
@@ -119,7 +134,13 @@ export class Syncer {
         continue;
       }
 
-      entry.placed = await this.seekquel.markReading(key, document);
+      const placed = await this.unlessRefused(() => this.seekquel.markReading(key, document));
+
+      if (placed === null) {
+        continue;
+      }
+
+      entry.placed = placed;
 
       if (entry.placed) {
         entry.readingSent = true;
@@ -144,7 +165,13 @@ export class Syncer {
 
       const days = ready.map((date) => ({ date, seconds: secondsOn(entry, date) }));
 
-      entry.placed = await this.seekquel.pushDays(key, document, days);
+      const placed = await this.unlessRefused(() => this.seekquel.pushDays(key, document, days));
+
+      if (placed === null) {
+        continue;
+      }
+
+      entry.placed = placed;
 
       if (entry.placed) {
         sent += days.length;
@@ -164,7 +191,13 @@ export class Syncer {
         continue;
       }
 
-      entry.placed = await this.seekquel.markFinished(key, document);
+      const placed = await this.unlessRefused(() => this.seekquel.markFinished(key, document));
+
+      if (placed === null) {
+        continue;
+      }
+
+      entry.placed = placed;
 
       if (entry.placed) {
         entry.finishPending = false;
@@ -178,6 +211,20 @@ export class Syncer {
     }
 
     return sent;
+  }
+
+  private async unlessRefused(call: () => Promise<boolean>): Promise<boolean | null> {
+    try {
+      return await call();
+    } catch (error) {
+      if (error instanceof HttpError && error.status === HTTP_UNPROCESSABLE) {
+        this.refused++;
+
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   private async ensureBook(listener: Listener, document: string, bookId: string): Promise<BookState> {

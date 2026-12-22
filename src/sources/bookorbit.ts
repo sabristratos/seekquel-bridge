@@ -3,7 +3,7 @@ import { asArray, asNumber, asString, field, type Fetch } from '../http.js';
 import type { SourceAccess } from '../state.js';
 import { AuthorisedClient } from './authorisedClient.js';
 import { renewBookOrbit } from './bookorbitAccess.js';
-import { clamp, idString, parseIsoMs, splitAcrossDays } from './values.js';
+import { clamp, idString, parseIsoMs, splitAcrossDays, wholeSeconds } from './values.js';
 import type { Source, SourceBook, SourceFormat, SourceImage, SourceProgress, SourceSitting } from './types.js';
 
 const SERVICE = 'BookOrbit';
@@ -377,9 +377,8 @@ function audioDuration(payload: unknown): number | null {
   const fromFiles = asArray(field(payload, 'files'))
     .filter((file) => isAudioFormat(asString(field(file, 'format'))))
     .reduce<number>((sum, file) => sum + (asNumber(field(file, 'durationSeconds')) ?? 0), 0);
-  const seconds = Math.round(fromMeta ?? fromFiles);
 
-  return seconds > 0 ? seconds : null;
+  return wholeSeconds(fromMeta ?? fromFiles);
 }
 
 function authorNames(payload: unknown): string | null {

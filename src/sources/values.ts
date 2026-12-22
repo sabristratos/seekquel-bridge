@@ -99,6 +99,12 @@ export function parseIsoMs(value: unknown): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+export function wholeSeconds(value: number | null): number | null {
+  const seconds = Math.round(value ?? 0);
+
+  return seconds > 0 ? seconds : null;
+}
+
 export function clamp(fraction: number): number {
   return Math.min(1, Math.max(0, fraction));
 }

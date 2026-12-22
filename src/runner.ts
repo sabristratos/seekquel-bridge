@@ -146,6 +146,10 @@ export class ListenerRunner {
       );
     }
 
+    if (report.refused > 0) {
+      this.deps.log(`${this.label()}: Seekquel refused ${report.refused} requests about single books. The rest were sent.`);
+    }
+
     await this.deps.seekquel
       .describeDevice(key, this.deps.config.deviceName, this.source.name, now, true)
       .then((latest) => {

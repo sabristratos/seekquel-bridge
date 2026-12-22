@@ -24,6 +24,7 @@ interface World {
   sittings: Record<string, unknown>[];
   items: Record<string, Record<string, unknown>>;
   seekquelStatus: number;
+  refusedDocument: string | null;
   sent: Sent[];
 }
 
@@ -44,6 +45,7 @@ function world(): World {
       },
     },
     seekquelStatus: 200,
+    refusedDocument: null,
     sent: [],
   };
 }
@@ -78,6 +80,10 @@ function fetcher(scene: World): typeof fetch {
       path: url.pathname.replace('/reading', ''),
       body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
     });
+
+    if (scene.refusedDocument !== null && (scene.sent.at(-1)?.body.document === scene.refusedDocument || url.pathname.includes(encodeURIComponent(scene.refusedDocument)))) {
+      return answer(422, { error: { type: 'validation' } });
+    }
 
     return scene.seekquelStatus === 200 || (scene.seekquelStatus === 409 && url.pathname.endsWith('/progress'))
       ? answer(200, {})
@@ -133,7 +139,7 @@ test('a book listened to after pairing sends its place and the day total once', 
   assert.equal(scene.sent[0]?.body.percentage, 0.25);
   assert.deepEqual(scene.sent[1]?.body, { status: 'reading' });
   assert.deepEqual(scene.sent[2]?.body, { document: DOCUMENT, days: [{ date: TODAY, seconds: 900 }] });
-  assert.deepEqual(report, { placesSent: 1, readingSent: 1, daysSent: 1, finishesSent: 0 });
+  assert.deepEqual(report, { placesSent: 1, readingSent: 1, daysSent: 1, finishesSent: 0, refused: 0 });
 
   scene.sent = [];
   await syncer(scene).run(state);
@@ -234,6 +240,48 @@ test('a place Seekquel could not take is sent again on the next pass', async () 
 
   assert.deepEqual(calls(scene), ['PUT /progress']);
   assert.equal(scene.sent[0]?.body.percentage, 0.3);
+});
+
+test('a book Seekquel refuses does not hold back the others, and is tried again when it moves', async () => {
+  const scene = world();
+  const state = paired();
+  const other = 'refused-book';
+  scene.items[other] = { ...scene.items[BOOK_ID], id: other };
+  scene.refusedDocument = `abs:${other}`;
+  scene.progress = [
+    { ...listening(0.2), libraryItemId: other },
+    { ...listening(0.25), lastUpdate: AFTER_PAIRING + 1 },
+  ];
+  scene.sittings = [{ ...sitting('r1', 600), libraryItemId: other }, sitting('s1', 600)];
+
+  const report = await syncer(scene).run(state);
+
+  assert.deepEqual(report, { placesSent: 1, readingSent: 1, daysSent: 1, finishesSent: 0, refused: 1 });
+  assert.deepEqual(scene.sent.at(-1)?.body, { document: DOCUMENT, days: [{ date: TODAY, seconds: 600 }] });
+
+  scene.sent = [];
+  scene.refusedDocument = null;
+  scene.progress = [{ ...listening(0.3), libraryItemId: other, lastUpdate: AFTER_PAIRING + 2 }];
+  await syncer(scene).run(state);
+
+  assert.deepEqual(scene.sent.map((call) => call.body.document ?? call.path), [`abs:${other}`, `/documents/${encodeURIComponent(`abs:${other}`)}/status`, `abs:${other}`]);
+});
+
+test('days Seekquel refuses stay waiting and do not hold back another book', async () => {
+  const scene = world();
+  const state = paired();
+  const other = 'refused-book';
+  scene.items[other] = { ...scene.items[BOOK_ID], id: other };
+  scene.progress = [{ ...listening(0.2), libraryItemId: other }, listening(0.25)];
+  await syncer(scene).run(state);
+
+  scene.sent = [];
+  scene.refusedDocument = `abs:${other}`;
+  scene.sittings = [{ ...sitting('r1', 600), libraryItemId: other }, sitting('s1', 600)];
+  const report = await syncer(scene).run(state);
+
+  assert.equal(report.daysSent, 1);
+  assert.deepEqual(state.books[`abs:${other}`]?.dirtyDays, [TODAY]);
 });
 
 test('a short listen starts nothing, and its time is still sent the next day', async () => {

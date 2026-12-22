@@ -1,5 +1,5 @@
 export const APP_NAME = 'Seekquel Bridge';
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.3.1';
 export const DEVICE_IDENTIFIER = 'seekquel-bridge';
 export const READING_CLIENT = 'seekquel-bridge';
 
