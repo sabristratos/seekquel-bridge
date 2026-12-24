@@ -1,8 +1,10 @@
 import { MS_PER_DAY } from '../constants.js';
-import { asArray, asNumber, asString, field, HttpError, requestJson, type Fetch } from '../http.js';
+import { asArray, asNumber, asString, field, type Fetch } from '../http.js';
 import type { SourceAccess } from '../state.js';
 import { renew } from './audiobookshelfAccess.js';
-import { SourceSignedOutError, type Source, type SourceBook, type SourceImage, type SourceProgress, type SourceSitting } from './types.js';
+import { AudiobookshelfWriter } from './audiobookshelfWriter.js';
+import { AuthorisedClient } from './authorisedClient.js';
+import type { Source, SourceBook, SourceImage, SourceProgress, SourceSitting } from './types.js';
 import { wholeSeconds } from './values.js';
 
 const SERVICE = 'Audiobookshelf';
@@ -10,8 +12,6 @@ const SITTINGS_PER_PAGE = 100;
 const MAX_SITTING_PAGES = 20;
 const SITTING_LOOKBACK_MS = 2 * MS_PER_DAY;
 const BOOK_MEDIA_TYPE = 'book';
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_NOT_FOUND = 404;
 const DEFAULT_IMAGE_TYPE = 'image/jpeg';
 const COVER_WIDTH = 240;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,16 +21,22 @@ export { SourceSignedOutError } from './types.js';
 export class AudiobookshelfSource implements Source {
   readonly key = 'abs';
   readonly name = SERVICE;
+  readonly writer: AudiobookshelfWriter;
+
+  private readonly client: AuthorisedClient;
 
   constructor(
-    private readonly access: SourceAccess,
+    access: SourceAccess,
     private readonly libraries: readonly string[],
-    private readonly fetcher: Fetch,
-    private readonly remember: (access: SourceAccess) => Promise<void>,
-  ) {}
+    fetcher: Fetch,
+    remember: (access: SourceAccess) => Promise<void>,
+  ) {
+    this.client = new AuthorisedClient(SERVICE, access, fetcher, remember, renew);
+    this.writer = new AudiobookshelfWriter(this.client);
+  }
 
   async progressSince(since: number): Promise<readonly SourceProgress[]> {
-    const me = await this.get('/api/me');
+    const me = await this.client.request('GET', '/api/me');
 
     return asArray(field(me, 'mediaProgress'))
       .map((entry) => this.progress(entry))
@@ -42,7 +48,7 @@ export class AudiobookshelfSource implements Source {
     const horizon = since - SITTING_LOOKBACK_MS;
 
     for (let page = 0; page < MAX_SITTING_PAGES; page++) {
-      const payload = await this.get(`/api/me/listening-sessions?itemsPerPage=${SITTINGS_PER_PAGE}&page=${page}`);
+      const payload = await this.client.request('GET', `/api/me/listening-sessions?itemsPerPage=${SITTINGS_PER_PAGE}&page=${page}`);
       const entries = asArray(field(payload, 'sessions'));
       let newest = 0;
 
@@ -64,7 +70,7 @@ export class AudiobookshelfSource implements Source {
   }
 
   async book(id: string): Promise<SourceBook | null> {
-    const item = await this.get(`/api/items/${encodeURIComponent(id)}`);
+    const item = await this.client.request('GET', `/api/items/${encodeURIComponent(id)}`);
     const libraryId = asString(field(item, 'libraryId'));
 
     if (asString(field(item, 'mediaType')) !== BOOK_MEDIA_TYPE) {
@@ -95,11 +101,9 @@ export class AudiobookshelfSource implements Source {
   }
 
   async cover(id: string): Promise<SourceImage | null> {
-    const response = await this.fetcher(`${this.access.url}/api/items/${encodeURIComponent(id)}/cover?width=${COVER_WIDTH}`, {
-      headers: { Authorization: `Bearer ${this.access.token}` },
-    });
+    const response = await this.client.raw(`/api/items/${encodeURIComponent(id)}/cover?width=${COVER_WIDTH}`);
 
-    if (response.status === HTTP_NOT_FOUND || !response.ok) {
+    if (!response.ok) {
       return null;
     }
 
@@ -150,37 +154,6 @@ export class AudiobookshelfSource implements Source {
     }
 
     return { bookId, sittingId, date, seconds: Math.max(0, Math.round(seconds)), updatedAt };
-  }
-
-  private async get(path: string): Promise<unknown> {
-    try {
-      return await this.ask(path);
-    } catch (error) {
-      if (!(error instanceof HttpError) || error.status !== HTTP_UNAUTHORIZED) {
-        throw error;
-      }
-    }
-
-    const renewed = await renew(this.fetcher, this.access);
-
-    if (renewed === null) {
-      throw new SourceSignedOutError('Audiobookshelf no longer accepts this sign-in. Sign in again on the status page.');
-    }
-
-    this.access.token = renewed.token;
-    this.access.refreshToken = renewed.refreshToken;
-    await this.remember(this.access);
-
-    return this.ask(path);
-  }
-
-  private ask(path: string): Promise<unknown> {
-    return requestJson(this.fetcher, {
-      service: SERVICE,
-      method: 'GET',
-      url: `${this.access.url}${path}`,
-      token: this.access.token,
-    });
   }
 }
 

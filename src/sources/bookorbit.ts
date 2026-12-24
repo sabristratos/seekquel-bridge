@@ -3,6 +3,7 @@ import { asArray, asNumber, asString, field, type Fetch } from '../http.js';
 import type { SourceAccess } from '../state.js';
 import { AuthorisedClient } from './authorisedClient.js';
 import { renewBookOrbit } from './bookorbitAccess.js';
+import { BookOrbitWriter } from './bookorbitWriter.js';
 import { clamp, idString, parseIsoMs, splitAcrossDays, wholeSeconds } from './values.js';
 import type { Source, SourceBook, SourceFormat, SourceImage, SourceProgress, SourceSitting } from './types.js';
 
@@ -35,6 +36,7 @@ interface IsoWeek {
 export class BookOrbitSource implements Source {
   readonly key = 'bo';
   readonly name = SERVICE;
+  readonly writer: BookOrbitWriter;
 
   private readonly client: AuthorisedClient;
 
@@ -46,6 +48,7 @@ export class BookOrbitSource implements Source {
     private readonly now: () => number = Date.now,
   ) {
     this.client = new AuthorisedClient(SERVICE, access, fetcher, remember, renewBookOrbit);
+    this.writer = new BookOrbitWriter(this.client);
   }
 
   async progressSince(since: number): Promise<readonly SourceProgress[]> {

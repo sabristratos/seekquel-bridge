@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import type { Fetch } from '../http.js';
 import { AudiobookshelfSource } from './audiobookshelf.js';
 import { isAudiobookshelf, signIn as signInToAudiobookshelf, USUAL_ADDRESSES as AUDIOBOOKSHELF_ADDRESSES } from './audiobookshelfAccess.js';
@@ -11,6 +12,8 @@ import { StorytellerSource } from './storyteller.js';
 import { isStoryteller, signInToStoryteller, STORYTELLER_ADDRESSES } from './storytellerAccess.js';
 import type { ServerKind, ServerType } from './types.js';
 
+const HOSTS_TRIED_FIRST: readonly string[] = ['host.docker.internal', 'localhost'];
+
 export interface FoundServer {
   readonly type: ServerType;
   readonly url: string;
@@ -22,6 +25,7 @@ const audiobookshelf: ServerType = {
   usualAddresses: AUDIOBOOKSHELF_ADDRESSES,
   signInNote: null,
   expectation: 'Listening time, your place in audiobooks and ebooks, and finished books.',
+  takesBack: 'your place in audiobooks and finished books',
   detect: isAudiobookshelf,
   signIn: signInToAudiobookshelf,
   source: (access, deps) => new AudiobookshelfSource(access, deps.config.audiobookshelf.libraries, deps.fetcher, deps.remember),
@@ -34,6 +38,7 @@ const storyteller: ServerType = {
   usualAddresses: STORYTELLER_ADDRESSES,
   signInNote: null,
   expectation: 'Your place and finished books. Storyteller keeps no reading time, so none is sent.',
+  takesBack: 'your place in ebooks, finished books and ratings',
   detect: isStoryteller,
   signIn: signInToStoryteller,
   source: (access, deps) => new StorytellerSource(access, deps.fetcher),
@@ -44,8 +49,9 @@ const bookorbit: ServerType = {
   kind: 'bookorbit',
   name: 'BookOrbit',
   usualAddresses: BOOKORBIT_ADDRESSES,
-  signInNote: 'If your account signs in through SSO, paste a read-only BookOrbit API key in the password box.',
+  signInNote: 'If your account signs in through SSO, paste a BookOrbit API key in the password box. A read-only key works, but Seekquel can then change nothing in BookOrbit.',
   expectation: 'Reading and listening time, your place in ebooks and audiobooks, and finished books.',
+  takesBack: 'your place, finished, paused and abandoned books, and ratings in whole stars',
   detect: isBookOrbit,
   signIn: signInToBookOrbit,
   source: (access, deps) => new BookOrbitSource(access, deps.config.bookorbit.libraries, deps.fetcher, deps.remember),
@@ -59,6 +65,7 @@ const grimmory: ServerType = {
   signInNote: 'Use an account that has a Grimmory password. Accounts that only sign in through SSO cannot connect.',
   expectation:
     "Your place and finished books come from any app. Reading time only comes from Grimmory's own reader, so a book read through KOReader or Kobo sync shows a place but no time.",
+  takesBack: 'your place, finished, paused and abandoned books, and ratings',
   detect: isGrimmory,
   signIn: signInToGrimmory,
   source: (access, deps) => new GrimmorySource(access, deps.config.grimmory.libraries, deps.fetcher, deps.remember),
@@ -81,15 +88,39 @@ export async function detectServer(fetcher: Fetch, url: string): Promise<ServerT
   return null;
 }
 
-export async function findServers(fetcher: Fetch): Promise<FoundServer[]> {
-  const found = await Promise.all(
-    SERVER_TYPES.map(async (type) => {
-      const answers = await Promise.all(type.usualAddresses.map((address) => type.detect(fetcher, address)));
-      const at = answers.indexOf(true);
+export type Resolves = (host: string) => Promise<boolean>;
 
-      return at === -1 ? null : { type, url: type.usualAddresses[at] ?? '' };
-    }),
+export async function findServers(fetcher: Fetch, onFound: (servers: FoundServer[]) => void, resolves: Resolves = hostResolves): Promise<void> {
+  const answering = new Set<string>();
+  const addresses = SERVER_TYPES.flatMap((type) => type.usualAddresses.map((url) => ({ type, url, host: new URL(url).hostname })));
+  const hosts = new Set([...HOSTS_TRIED_FIRST, ...addresses.map((address) => address.host)]);
+
+  for (const host of hosts) {
+    if (!(await resolves(host))) {
+      continue;
+    }
+
+    const answered = await Promise.all(
+      addresses.filter((address) => address.host === host).map(async ({ type, url }) => ((await type.detect(fetcher, url)) ? url : null)),
+    );
+    const found = answered.filter((url): url is string => url !== null);
+
+    if (found.length > 0) {
+      found.forEach((url) => answering.add(url));
+      onFound(
+        SERVER_TYPES.flatMap((type) => {
+          const url = type.usualAddresses.find((address) => answering.has(address));
+
+          return url === undefined ? [] : [{ type, url }];
+        }),
+      );
+    }
+  }
+}
+
+async function hostResolves(host: string): Promise<boolean> {
+  return lookup(host).then(
+    () => true,
+    () => false,
   );
-
-  return found.filter((server): server is FoundServer => server !== null && server.url !== '');
 }

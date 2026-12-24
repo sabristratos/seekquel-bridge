@@ -1,11 +1,11 @@
-import { asArray, asNumber, asString, field, HttpError, requestJson, type Fetch } from '../http.js';
+import { asArray, asNumber, asString, field, type Fetch } from '../http.js';
 import type { SourceAccess } from '../state.js';
-import { SourceSignedOutError, type Source, type SourceBook, type SourceImage, type SourceProgress, type SourceSitting } from './types.js';
+import { AuthorisedClient } from './authorisedClient.js';
+import { StorytellerWriter } from './storytellerWriter.js';
+import type { Source, SourceBook, SourceImage, SourceProgress, SourceSitting } from './types.js';
 import { wholeSeconds } from './values.js';
 
 const SERVICE = 'Storyteller';
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_NOT_FOUND = 404;
 const DEFAULT_IMAGE_TYPE = 'image/jpeg';
 const FINISHED_FRACTION = 0.98;
 const IDENTIFIER_PREFIXES: Readonly<Record<string, string>> = { 'isbn-13': 'isbn', isbn: 'isbn', asin: 'asin', audible: 'asin' };
@@ -13,13 +13,15 @@ const IDENTIFIER_PREFIXES: Readonly<Record<string, string>> = { 'isbn-13': 'isbn
 export class StorytellerSource implements Source {
   readonly key = 'st';
   readonly name = SERVICE;
+  readonly writer: StorytellerWriter;
 
+  private readonly client: AuthorisedClient;
   private books = new Map<string, unknown>();
 
-  constructor(
-    private readonly access: SourceAccess,
-    private readonly fetcher: Fetch,
-  ) {}
+  constructor(access: SourceAccess, fetcher: Fetch) {
+    this.client = new AuthorisedClient(SERVICE, access, fetcher, async () => undefined, async () => null);
+    this.writer = new StorytellerWriter(this.client);
+  }
 
   async progressSince(since: number): Promise<readonly SourceProgress[]> {
     const books = await this.list();
@@ -47,9 +49,7 @@ export class StorytellerSource implements Source {
     let response: Response;
 
     try {
-      response = await this.fetcher(`${this.access.url}/api/v2/books/${encodeURIComponent(id)}/cover`, {
-        headers: { Authorization: `Bearer ${this.access.token}` },
-      });
+      response = await this.client.raw(`/api/v2/books/${encodeURIComponent(id)}/cover`);
     } catch {
       return null;
     }
@@ -65,28 +65,7 @@ export class StorytellerSource implements Source {
   }
 
   private async list(): Promise<readonly unknown[]> {
-    let answer: unknown;
-
-    try {
-      answer = await requestJson(this.fetcher, {
-        service: SERVICE,
-        method: 'GET',
-        url: `${this.access.url}/api/v2/books`,
-        token: this.access.token,
-      });
-    } catch (error) {
-      if (error instanceof HttpError && error.status === HTTP_UNAUTHORIZED) {
-        throw new SourceSignedOutError('Storyteller no longer accepts this sign-in. Sign in again on the status page.');
-      }
-
-      if (error instanceof HttpError && error.status === HTTP_NOT_FOUND) {
-        return [];
-      }
-
-      throw error;
-    }
-
-    const books = asArray(answer);
+    const books = asArray(await this.client.getOrNull('/api/v2/books'));
 
     this.books = new Map(
       books.flatMap((book) => {

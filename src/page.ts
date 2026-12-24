@@ -30,6 +30,8 @@ export interface ListenerView {
   readonly lastSyncAt: number | null;
   readonly problem: string | null;
   readonly expectation: string;
+  readonly takesBack: string | null;
+  readonly updatesRefused: boolean;
   readonly books: readonly BookView[];
 }
 
@@ -264,7 +266,7 @@ ${qr(listener.pairing.link)}
 
 function connected(model: PageModel, listener: ListenerView): string {
   const checked = listener.lastSyncAt === null ? 'First check running' : `Checked ${ago(model.now, listener.lastSyncAt)}`;
-  const expectation = `<p class="soft small">${escape(listener.expectation)} Changes show up within ${model.checkEveryMinutes} minutes.</p>`;
+  const expectation = `<p class="soft small">${escape(listener.expectation)} Changes show up within ${model.checkEveryMinutes} minutes.</p>${comesBack(listener)}`;
   const books =
     listener.books.length === 0
       ? `<p>Open a book in ${escape(listener.sourceName)} and it shows up here within ${model.checkEveryMinutes} minutes. Books you read before connecting are not sent.</p>\n${expectation}`
@@ -277,6 +279,18 @@ function connected(model: PageModel, listener: ListenerView): string {
 </div>
 ${books}
 </div>`;
+}
+
+function comesBack(listener: ListenerView): string {
+  if (listener.takesBack === null) {
+    return '';
+  }
+
+  const name = escape(listener.sourceName);
+
+  return listener.updatesRefused
+    ? `\n<p class="small">${name} refused the last change from Seekquel. Check that this account or key may change your books.</p>`
+    : `\n<p class="soft small">${name} is updated from Seekquel: ${escape(listener.takesBack)}.</p>`;
 }
 
 function bookRow(model: PageModel, listener: ListenerView, book: BookView): string {

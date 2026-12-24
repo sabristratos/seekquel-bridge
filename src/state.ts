@@ -7,6 +7,11 @@ import type { ServerKind, SourceBook } from './sources/types.js';
 const FIRST_STATE_VERSION = 1;
 const DEFAULT_SERVER_KIND: ServerKind = 'audiobookshelf';
 
+export interface KnownRating {
+  seekquel: number | null;
+  source: number | null;
+}
+
 export interface BookState {
   book: SourceBook | null;
   placed: boolean;
@@ -21,6 +26,18 @@ export interface BookState {
   listenedSinceFinish: Record<string, number>;
   days: Record<string, Record<string, number>>;
   dirtyDays: string[];
+  sourceMovedAt: number | null;
+  statusHandledAt: number | null;
+  rating: KnownRating | null;
+  failedWrites: number;
+}
+
+export interface ShelvedBook {
+  bookId: string;
+  matched: boolean;
+  askedAt: number;
+  rating: KnownRating | null;
+  failedWrites: number;
 }
 
 export interface SourceCursor {
@@ -44,6 +61,9 @@ export interface Listener {
   pairedAt: number | null;
   cursors: Record<string, SourceCursor>;
   books: Record<string, BookState>;
+  shelved: Record<string, ShelvedBook>;
+  writeBack: boolean;
+  returnSince: string | null;
 }
 
 export interface State {
@@ -64,7 +84,7 @@ export function emptyState(): State {
 }
 
 export function newListener(source: SourceAccess, name: string | null): Listener {
-  return { id: randomUUID(), name, source, signedOut: false, deviceKey: null, pairedAt: null, cursors: {}, books: {} };
+  return { id: randomUUID(), name, source, signedOut: false, deviceKey: null, pairedAt: null, cursors: {}, books: {}, shelved: {}, writeBack: false, returnSince: null };
 }
 
 export function newBook(book: SourceBook | null): BookState {
@@ -82,6 +102,10 @@ export function newBook(book: SourceBook | null): BookState {
     listenedSinceFinish: {},
     days: {},
     dirtyDays: [],
+    sourceMovedAt: null,
+    statusHandledAt: null,
+    rating: null,
+    failedWrites: 0,
   };
 }
 
@@ -121,6 +145,9 @@ export class StateStore {
       ...state,
       listeners: state.listeners.map((listener) => ({
         ...listener,
+        writeBack: listener.writeBack ?? false,
+        returnSince: listener.returnSince ?? null,
+        shelved: listener.shelved ?? {},
         source: { ...listener.source, kind: listener.source.kind ?? DEFAULT_SERVER_KIND },
         books: withCurrentFields(listener.books),
       })),

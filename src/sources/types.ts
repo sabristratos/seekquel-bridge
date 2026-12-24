@@ -35,9 +35,21 @@ export interface SourceImage {
   readonly bytes: Buffer;
 }
 
+export type SetAside = 'paused' | 'did_not_finish';
+
+export interface SourceWriter {
+  place(book: SourceBook, fraction: number): Promise<number | null>;
+  finish(book: SourceBook, finishedAt: number): Promise<number | null>;
+  restart(book: SourceBook, fraction: number): Promise<number | null>;
+  setAside(book: SourceBook, status: SetAside): Promise<void>;
+  ratings(): Promise<ReadonlyMap<string, number | null>>;
+  rate(bookId: string, rating: number | null): Promise<number | null>;
+}
+
 export interface Source {
   readonly key: string;
   readonly name: string;
+  readonly writer: SourceWriter;
   progressSince(since: number): Promise<readonly SourceProgress[]>;
   sittingsSince(since: number): Promise<readonly SourceSitting[]>;
   book(id: string): Promise<SourceBook | null>;
@@ -72,6 +84,7 @@ export interface ServerType {
   readonly usualAddresses: readonly string[];
   readonly signInNote: string | null;
   readonly expectation: string;
+  readonly takesBack: string;
   detect(fetcher: Fetch, url: string): Promise<boolean>;
   signIn(fetcher: Fetch, url: string, username: string, password: string): Promise<SignedIn>;
   source(access: SourceAccess, deps: SourceDeps): Source;

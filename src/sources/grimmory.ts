@@ -3,6 +3,7 @@ import { asArray, asNumber, asString, field, type Fetch } from '../http.js';
 import type { SourceAccess } from '../state.js';
 import { AuthorisedClient } from './authorisedClient.js';
 import { renewGrimmory } from './grimmoryAccess.js';
+import { GrimmoryWriter } from './grimmoryWriter.js';
 import type { Source, SourceBook, SourceFormat, SourceImage, SourceProgress, SourceSitting } from './types.js';
 import { clamp, idString, parseIsoMs, splitAcrossDays, wholeSeconds } from './values.js';
 
@@ -28,6 +29,7 @@ interface BookList {
 export class GrimmorySource implements Source {
   readonly key = 'gm';
   readonly name = SERVICE;
+  readonly writer: GrimmoryWriter;
 
   private readonly client: AuthorisedClient;
   private list: BookList | null = null;
@@ -40,6 +42,9 @@ export class GrimmorySource implements Source {
     private readonly now: () => number = Date.now,
   ) {
     this.client = new AuthorisedClient(SERVICE, access, fetcher, remember, renewGrimmory);
+    this.writer = new GrimmoryWriter(this.client, () => this.allBooks(), () => {
+      this.list = null;
+    });
   }
 
   async progressSince(since: number): Promise<readonly SourceProgress[]> {

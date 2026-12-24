@@ -15,6 +15,7 @@ import { serverType } from './sources/servers.js';
 import { SourceSignedOutError, type LiveFeed, type Source, type SourceImage } from './sources/types.js';
 import type { Listener } from './state.js';
 import { Syncer } from './sync.js';
+import { WriteBack } from './writeBack.js';
 
 const MAX_BACKOFF_DOUBLINGS = 10;
 const PAIRING_RETRY_SECONDS = 30;
@@ -45,9 +46,11 @@ export class ListenerRunner {
   lastSyncOk: boolean | null = null;
   problem: string | null = null;
   latestVersion: string | null = null;
+  updatesRefused = false;
 
   private readonly source: Source;
   private readonly syncer: Syncer;
+  private readonly writeBack: WriteBack;
   private readonly live: LiveFeed | null;
   private pairingState: PairingInProgress | null = null;
   private nextSyncAt = 0;
@@ -63,6 +66,7 @@ export class ListenerRunner {
 
     this.source = type.source(listener.source, { config: deps.config, fetcher: deps.fetcher, remember: deps.save });
     this.syncer = new Syncer(this.source, deps.seekquel, deps.now);
+    this.writeBack = new WriteBack(this.source, deps.seekquel, deps.now);
     this.live = type.live(listener.source, () => this.nudge());
   }
 
@@ -150,16 +154,63 @@ export class ListenerRunner {
       this.deps.log(`${this.label()}: Seekquel refused ${report.refused} requests about single books. The rest were sent.`);
     }
 
-    await this.deps.seekquel
+    const answered = await this.deps.seekquel
       .describeDevice(key, this.deps.config.deviceName, this.source.name, now, true)
-      .then((latest) => {
-        this.latestVersion = latest ?? this.latestVersion;
+      .then((answer) => {
+        this.latestVersion = answer.latestVersion ?? this.latestVersion;
+        this.listener.writeBack = answer.writeBack;
+
+        return true;
       })
       .catch((error: unknown) => {
         if (error instanceof KeyRefusedError) {
           throw error;
         }
+
+        return false;
       });
+
+    if (answered) {
+      await this.receive(key);
+    }
+  }
+
+  private async receive(key: string): Promise<void> {
+    if (!this.listener.writeBack) {
+      this.listener.returnSince = null;
+      this.updatesRefused = false;
+
+      return;
+    }
+
+    try {
+      const report = await this.writeBack.run(this.listener, key);
+      const updated = report.places + report.statuses + report.ratings;
+
+      if (updated + report.refused > 0) {
+        this.updatesRefused = updated === 0;
+      }
+
+      if (report.matched > 0) {
+        this.deps.log(`${this.label()}: found ${report.matched} older ${this.sourceName} books on your Seekquel shelf.`);
+      }
+
+      if (updated > 0) {
+        this.deps.log(`${this.label()}: updated ${report.places} places, ${report.statuses} statuses and ${report.ratings} ratings from Seekquel.`);
+      }
+
+      if (report.refused > 0) {
+        this.deps.log(`${this.label()}: ${this.sourceName} refused ${report.refused} updates from Seekquel. The rest were made.`);
+      }
+    } catch (error) {
+      if (error instanceof KeyRefusedError || error instanceof SourceSignedOutError) {
+        throw error;
+      }
+
+      this.deps.log(`${this.label()}: could not finish updating ${this.sourceName} from Seekquel. ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      await this.deps.save();
+    }
   }
 
   private async pair(): Promise<void> {

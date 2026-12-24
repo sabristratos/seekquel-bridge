@@ -2,7 +2,7 @@
 
 Connects the book servers you host yourself to [Seekquel](https://seekquel.app).
 
-You run it next to your server. When you read or listen there, it tells Seekquel where you are in each book, when you finish it, and, if your server records it, how long you read or listened that day. You never open Seekquel to log anything.
+You run it next to your server. When you read or listen there, it tells Seekquel where you are in each book, when you finish it, and, if your server records it, how long you read or listened that day. You never open Seekquel to log anything. If you ask it to, it also updates your server from Seekquel.
 
 | Server | What arrives in Seekquel |
 | --- | --- |
@@ -29,7 +29,7 @@ irm https://raw.githubusercontent.com/sabristratos/seekquel-bridge/main/install.
 
 The command finds Audiobookshelf, Storyteller, BookOrbit or Grimmory, starts the Bridge beside it and prints one address. Open it and:
 
-1. Sign in with the account you read or listen with on your server. For a BookOrbit account that signs in through SSO, paste a read-only BookOrbit API key in the password box instead. Grimmory has no API keys, so use an account that has a Grimmory password.
+1. Sign in with the account you read or listen with on your server. For a BookOrbit account that signs in through SSO, paste a BookOrbit API key in the password box instead. A read-only key works, but Seekquel can then change nothing in BookOrbit. Grimmory has no API keys, so use an account that has a Grimmory password.
 2. Tap **Approve in Seekquel** and confirm. If Seekquel is on your phone, scan the code on the page instead. A code lasts 15 minutes. If three go unused, the Bridge stops asking for new ones until you open the page again.
 
 That is all. There is no file to edit and no token to copy. It starts by itself after a restart, and running the same command again updates it.
@@ -47,7 +47,24 @@ That is all. There is no file to edit and no token to copy. It starts by itself 
 
 It sends the book's title, author, ISBN and ASIN so Seekquel can find the right book. Your server password is used once to sign in and is not kept. The sign-in it gets back stays in this program and is never sent to Seekquel.
 
-It starts from the moment you connect it. Nothing from before that is sent. Podcasts are skipped.
+## What it brings back
+
+Read on another device, or finish and rate a book in Seekquel, and the Bridge can put it on your server too. This is off until you turn on **Update this server from Seekquel** for that server, on the Seekquel Bridge screen in Seekquel. The switch is in beta, so it shows only for beta testers for now.
+
+| Server | What it takes from Seekquel |
+| --- | --- |
+| Audiobookshelf | Your place in audiobooks, finished books |
+| Storyteller | Your place in ebooks, finished books, ratings |
+| BookOrbit | Your place, finished, paused and abandoned books, ratings in whole stars |
+| Grimmory | Your place, finished, paused and abandoned books, ratings |
+
+It only moves your place forward, only changes your place and status on books you have opened on that server, and waits until you have stopped reading there for five minutes.
+
+Ratings you gave before connecting come across too, on servers that hold ratings. To do that, the Bridge sends the title, author, ISBN, ASIN and rating of the books on your server to Seekquel, which looks for them on your shelf. Where only one side has a rating, the other gets it. Where both have one, neither is changed. Books that are not on your Seekquel shelf are left alone, and so are books you have not read yet in Seekquel. Nothing is posted to your feed. A large library takes a while, since it goes a few books at a time.
+
+## Good to know
+
+It starts from the moment you connect it. No reading from before that is sent. Older ratings are the one exception, and only while the Bridge updates your server. Podcasts are skipped.
 
 ## Updates
 
@@ -90,7 +107,7 @@ On Unraid, add `unraid/seekquel-bridge.xml` as a template. If you manage contain
 | `ABS_LIBRARIES` | all | Comma-separated Audiobookshelf library ids to include |
 | `STORYTELLER_URL` | found automatically | Address of Storyteller, as this program reaches it |
 | `BOOKORBIT_URL` | found automatically | Address of BookOrbit, as this program reaches it |
-| `BOOKORBIT_TOKEN` | none | A read-only BookOrbit API key, if you would rather not sign in on the page |
+| `BOOKORBIT_TOKEN` | none | A BookOrbit API key, if you would rather not sign in on the page |
 | `BOOKORBIT_LIBRARIES` | all | Comma-separated BookOrbit library ids to include |
 | `GRIMMORY_URL` | found automatically | Address of Grimmory, as this program reaches it |
 | `GRIMMORY_LIBRARIES` | all | Comma-separated Grimmory library ids to include |

@@ -1,5 +1,5 @@
 import { REQUEST_TIMEOUT_MS } from '../constants.js';
-import { HttpError, requestJson, type Fetch } from '../http.js';
+import { HttpError, requestJson, type Fetch, type Method } from '../http.js';
 import type { SourceAccess } from '../state.js';
 import { SourceSignedOutError } from './types.js';
 
@@ -19,7 +19,7 @@ export class AuthorisedClient {
     private readonly renew: Renew,
   ) {}
 
-  async request(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  async request(method: Method, path: string, body?: unknown): Promise<unknown> {
     const token = this.access.token;
 
     try {
@@ -111,7 +111,7 @@ export class AuthorisedClient {
     return true;
   }
 
-  private ask(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+  private ask(method: Method, path: string, body?: unknown): Promise<unknown> {
     return requestJson(this.fetcher, {
       service: this.service,
       method,

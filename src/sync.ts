@@ -1,11 +1,10 @@
-import { createHash } from 'node:crypto';
-import { DAYS_KEPT, MAX_DOCUMENT_LENGTH, MIN_FRACTION_DELTA, MS_PER_DAY, READING_AFTER_FRACTION, READING_AFTER_SECONDS } from './constants.js';
+import { DAYS_KEPT, MIN_FRACTION_DELTA, MS_PER_DAY, READING_AFTER_FRACTION, READING_AFTER_SECONDS } from './constants.js';
+import { documentFor } from './documents.js';
 import { HttpError } from './http.js';
 import type { SeekquelClient } from './seekquel.js';
-import type { Source } from './sources/types.js';
+import type { Source, SourceProgress } from './sources/types.js';
 import { newBook, type BookState, type Listener, type SourceCursor } from './state.js';
 
-const HASHED_ID_LENGTH = 48;
 const HTTP_UNPROCESSABLE = 422;
 
 export interface SyncReport {
@@ -57,10 +56,14 @@ export class Syncer {
     let sent = 0;
 
     for (const change of changes) {
-      const document = this.document(change.bookId);
+      const document = documentFor(this.source.key, change.bookId);
       const entry = await this.ensureBook(listener, document, change.bookId);
 
       if (entry.book !== null) {
+        if (movedInSource(entry, change)) {
+          entry.sourceMovedAt = Math.min(change.updatedAt, this.now());
+        }
+
         if (entry.lastFraction === null || Math.abs(entry.lastFraction - change.fraction) >= MIN_FRACTION_DELTA) {
           const { book } = entry;
           const taken = await this.unlessRefused(async () => {
@@ -98,7 +101,7 @@ export class Syncer {
 
   private async collectSittings(listener: Listener, cursor: SourceCursor): Promise<void> {
     for (const sitting of await this.source.sittingsSince(cursor.sittings)) {
-      const entry = await this.ensureBook(listener, this.document(sitting.bookId), sitting.bookId);
+      const entry = await this.ensureBook(listener, documentFor(this.source.key, sitting.bookId), sitting.bookId);
 
       if (entry.book !== null) {
         (entry.days[sitting.date] ??= {})[sitting.sittingId] = sitting.seconds;
@@ -228,7 +231,18 @@ export class Syncer {
   }
 
   private async ensureBook(listener: Listener, document: string, bookId: string): Promise<BookState> {
-    return (listener.books[document] ??= newBook(await this.source.book(bookId)));
+    const known = listener.books[document];
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const entry = newBook(await this.source.book(bookId));
+
+    entry.rating = listener.shelved[document]?.rating ?? null;
+    delete listener.shelved[document];
+
+    return (listener.books[document] = entry);
   }
 
   private forgetOldDays(listener: Listener): void {
@@ -242,20 +256,14 @@ export class Syncer {
       }
     }
   }
-
-  private document(bookId: string): string {
-    const plain = `${this.source.key}:${bookId}`;
-
-    if (plain.length <= MAX_DOCUMENT_LENGTH) {
-      return plain;
-    }
-
-    return `${this.source.key}:${createHash('sha256').update(bookId).digest('hex').slice(0, HASHED_ID_LENGTH)}`;
-  }
 }
 
 export function isWaiting(entry: BookState, today: string): boolean {
   return entry.book !== null && !entry.placed && (entry.awaitingReader || sendableDays(entry, today).length > 0 || entry.finishPending || readingDue(entry));
+}
+
+function movedInSource(entry: BookState, change: SourceProgress): boolean {
+  return entry.lastFraction === null || Math.abs(entry.lastFraction - change.fraction) >= MIN_FRACTION_DELTA || entry.finishedInSource !== change.finished;
 }
 
 function readingDue(entry: BookState): boolean {

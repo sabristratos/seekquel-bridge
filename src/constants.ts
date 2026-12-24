@@ -1,5 +1,5 @@
 export const APP_NAME = 'Seekquel Bridge';
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.4.0';
 export const DEVICE_IDENTIFIER = 'seekquel-bridge';
 export const READING_CLIENT = 'seekquel-bridge';
 
@@ -38,3 +38,11 @@ export const MAX_ERRORS_KEPT = 20;
 export const MIN_FRACTION_DELTA = 0.0001;
 export const READING_AFTER_SECONDS = 180;
 export const READING_AFTER_FRACTION = 0.01;
+
+export const QUIET_BEFORE_WRITING_MS = 5 * SECONDS_PER_MINUTE * MS_PER_SECOND;
+export const FURTHEST_PLACE_WRITTEN = 0.97;
+export const MAX_FAILED_WRITES = 5;
+export const BOOKS_PER_PAGE = 100;
+export const MAX_BOOK_PAGES = 200;
+export const SHELF_BATCH = 50;
+export const SHELF_RETRY_MS = 7 * MS_PER_DAY;

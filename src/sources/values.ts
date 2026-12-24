@@ -108,3 +108,30 @@ export function wholeSeconds(value: number | null): number | null {
 export function clamp(fraction: number): number {
   return Math.min(1, Math.max(0, fraction));
 }
+
+export interface FileSpot {
+  readonly index: number;
+  readonly offset: number;
+}
+
+export function spotInFiles(lengths: readonly number[], fraction: number): FileSpot | null {
+  if (lengths.length === 0 || lengths.some((length) => length <= 0)) {
+    return null;
+  }
+
+  let left = lengths.reduce((sum, length) => sum + length, 0) * clamp(fraction);
+
+  for (const [index, length] of lengths.entries()) {
+    if (left < length || index === lengths.length - 1) {
+      return { index, offset: Math.min(left, length) };
+    }
+
+    left -= length;
+  }
+
+  return null;
+}
+
+export function isoDate(timestamp: number): string {
+  return new Date(timestamp).toISOString().slice(0, 'YYYY-MM-DD'.length);
+}

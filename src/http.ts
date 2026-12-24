@@ -2,6 +2,8 @@ import { REQUEST_TIMEOUT_MS } from './constants.js';
 
 export type Fetch = typeof fetch;
 
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
 export class HttpError extends Error {
   constructor(
     readonly service: string,
@@ -24,7 +26,7 @@ export class UnreachableError extends Error {
 
 export interface JsonRequest {
   readonly service: string;
-  readonly method: 'GET' | 'POST' | 'PUT';
+  readonly method: Method;
   readonly url: string;
   readonly token?: string;
   readonly headers?: Readonly<Record<string, string>>;

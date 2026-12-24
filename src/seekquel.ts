@@ -1,5 +1,5 @@
-import { APP_NAME, APP_VERSION, DEVICE_IDENTIFIER, MAX_TEXT_LENGTH, READING_CLIENT, SECONDS_PER_DAY } from './constants.js';
-import { asNumber, asString, field, HttpError, requestJson, type Fetch } from './http.js';
+import { APP_NAME, APP_VERSION, BOOKS_PER_PAGE, DEVICE_IDENTIFIER, MAX_BOOK_PAGES, MAX_TEXT_LENGTH, MS_PER_SECOND, READING_CLIENT, SECONDS_PER_DAY } from './constants.js';
+import { asArray, asNumber, asString, field, HttpError, requestJson, type Fetch, type Method } from './http.js';
 import type { SourceBook } from './sources/types.js';
 
 const SERVICE = 'Seekquel';
@@ -33,6 +33,39 @@ export type PairingPoll =
 export interface DaySeconds {
   readonly date: string;
   readonly seconds: number;
+}
+
+export interface DeviceAnswer {
+  readonly latestVersion: string | null;
+  readonly writeBack: boolean;
+}
+
+export interface SeekquelBook {
+  readonly document: string;
+  readonly status: string | null;
+  readonly statusChangedAt: number | null;
+  readonly rating: number | null;
+  readonly fraction: number | null;
+  readonly resumeTo: number | null;
+  readonly paused: boolean;
+}
+
+export interface SeekquelBooks {
+  readonly books: readonly SeekquelBook[];
+  readonly nextSince: string | null;
+}
+
+export interface ShelfQuestion {
+  readonly document: string;
+  readonly book: SourceBook;
+  readonly rating: number | null;
+}
+
+export interface ShelfAnswer {
+  readonly document: string;
+  readonly matched: boolean;
+  readonly paused: boolean;
+  readonly rating: number | null;
 }
 
 export class KeyRefusedError extends Error {}
@@ -137,7 +170,7 @@ export class SeekquelClient {
     return { placed: book != null, awaitingReader: status !== null && READER_STATUSES.includes(status) };
   }
 
-  async describeDevice(key: string, deviceName: string, platform: string, lastSyncAt: number | null, lastSyncOk: boolean | null): Promise<string | null> {
+  async describeDevice(key: string, deviceName: string, platform: string, lastSyncAt: number | null, lastSyncOk: boolean | null): Promise<DeviceAnswer> {
     const answer = await this.send('PUT', '/device', key, {
       device_name: deviceName,
       platform,
@@ -145,7 +178,52 @@ export class SeekquelClient {
       diagnostics: { last_sync_at: lastSyncAt, last_sync_ok: lastSyncOk },
     });
 
-    return asString(field(answer, 'latest_version'));
+    return { latestVersion: asString(field(answer, 'latest_version')), writeBack: field(answer, 'write_back') === true };
+  }
+
+  async booksSince(key: string, since: string | null): Promise<SeekquelBooks> {
+    const books: SeekquelBook[] = [];
+    let nextSince: string | null = null;
+    let cursor: string | null = null;
+
+    for (let page = 0; page < MAX_BOOK_PAGES; page++) {
+      const query = new URLSearchParams({
+        limit: String(BOOKS_PER_PAGE),
+        ...(since === null ? {} : { since }),
+        ...(cursor === null ? {} : { cursor }),
+      });
+      const answer = await this.send('GET', `/documents?${query.toString()}`, key);
+
+      nextSince ??= asString(field(answer, 'next_since'));
+      books.push(...asArray(field(answer, 'data')).flatMap(seekquelBook));
+      cursor = asString(field(field(answer, 'meta'), 'next_cursor'));
+
+      if (cursor === null) {
+        return { books, nextSince };
+      }
+    }
+
+    return { books, nextSince: null };
+  }
+
+  async rate(key: string, document: string, rating: number | null): Promise<number | null> {
+    const answer = await this.send('PUT', `/documents/${encodeURIComponent(document)}/rating`, key, { rating });
+
+    return asNumber(field(field(field(answer, 'data') ?? answer, 'book'), 'rating'));
+  }
+
+  async shelve(key: string, questions: readonly ShelfQuestion[]): Promise<readonly ShelfAnswer[]> {
+    const answer = await this.send('POST', '/shelf', key, {
+      books: questions.map(({ document, book, rating }) => ({
+        document,
+        title: book.title.slice(0, MAX_TEXT_LENGTH),
+        authors: book.authors?.slice(0, MAX_TEXT_LENGTH) ?? null,
+        identifiers: book.identifiers?.slice(0, MAX_TEXT_LENGTH) ?? null,
+        rating,
+      })),
+    });
+
+    return asArray(field(answer, 'data')).flatMap(shelfAnswer);
   }
 
   private async unlessNotPlaced(call: () => Promise<unknown>): Promise<boolean> {
@@ -162,7 +240,7 @@ export class SeekquelClient {
     }
   }
 
-  private async send(method: 'GET' | 'POST' | 'PUT', path: string, key: string | null, body?: unknown): Promise<unknown> {
+  private async send(method: Method, path: string, key: string | null, body?: unknown): Promise<unknown> {
     try {
       return await requestJson(this.fetcher, {
         service: SERVICE,
@@ -179,4 +257,37 @@ export class SeekquelClient {
       throw error;
     }
   }
+}
+
+function shelfAnswer(entry: unknown): ShelfAnswer[] {
+  const document = asString(field(entry, 'document'));
+
+  if (document === null) {
+    return [];
+  }
+
+  return [{ document, matched: field(entry, 'matched') === true, paused: field(entry, 'paused') === true, rating: asNumber(field(entry, 'rating')) }];
+}
+
+function seekquelBook(entry: unknown): SeekquelBook[] {
+  const document = asString(field(entry, 'document'));
+  const book = field(entry, 'book');
+
+  if (document === null || book == null) {
+    return [];
+  }
+
+  const changedAt = asNumber(field(book, 'status_changed_at'));
+
+  return [
+    {
+      document,
+      status: asString(field(book, 'status')),
+      statusChangedAt: changedAt === null ? null : changedAt * MS_PER_SECOND,
+      rating: asNumber(field(book, 'rating')),
+      fraction: asNumber(field(book, 'percentage')),
+      resumeTo: asNumber(field(field(entry, 'resume'), 'to_percentage')),
+      paused: field(book, 'device_sync_paused') === true,
+    },
+  ];
 }

@@ -51,7 +51,7 @@ class Bridge implements BridgeActions {
     log(`${APP_NAME} ${APP_VERSION} started. Open the page on port ${this.config.statusPort}.`);
 
     if (this.foundServers.length === 0) {
-      void findServers(fetch).then((servers) => {
+      void findServers(fetch, (servers) => {
         this.foundServers = servers;
       });
     }
@@ -207,6 +207,8 @@ class Bridge implements BridgeActions {
       lastSyncAt: runner.lastSyncAt,
       problem: runner.problem,
       expectation: serverType(listener.source.kind).expectation,
+      takesBack: listener.writeBack ? serverType(listener.source.kind).takesBack : null,
+      updatesRefused: runner.updatesRefused,
       books: Object.entries(listener.books)
         .filter(([, entry]) => entry.book !== null)
         .sort(([, a], [, b]) => (b.lastSentAt ?? 0) - (a.lastSentAt ?? 0))

@@ -20,6 +20,8 @@ function listener(extra: Partial<ListenerView>): ListenerView {
     lastSyncAt: NOW - 2 * MINUTE,
     problem: null,
     expectation: 'Listening time, your place and finished books.',
+    takesBack: null,
+    updatesRefused: false,
     books: [],
     ...extra,
   };
@@ -125,4 +127,12 @@ test('with no books the first thing said is what to do, and the explanation foll
   const page = renderPage(model([listener({ sourceName: 'Grimmory', expectation: 'Your place and finished books come from any app.' })]));
 
   assert.ok(page.indexOf('Open a book in Grimmory') < page.indexOf('Your place and finished books come from any app.'));
+});
+
+test('the page says what comes back from Seekquel only when the reader turned it on, and when the server refuses it', () => {
+  const takesBack = 'your place and ratings';
+
+  assert.doesNotMatch(renderPage(model([listener({})])), /updated from Seekquel/);
+  assert.match(renderPage(model([listener({ takesBack })])), /Audiobookshelf is updated from Seekquel: your place and ratings\./);
+  assert.match(renderPage(model([listener({ takesBack, updatesRefused: true })])), /Audiobookshelf refused the last change from Seekquel\./);
 });
